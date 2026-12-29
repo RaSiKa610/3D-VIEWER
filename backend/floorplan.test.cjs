@@ -3,7 +3,15 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs/promises")
 const path = require("node:path")
 const { once } = require("node:events")
-const app = require("./server.js")
+
+async function legacyFiles() {
+  try {
+    return (await fs.readdir(path.join(__dirname, "uploads"))).sort()
+  } catch (error) {
+    if (error.code === "ENOENT") return null
+    throw error
+  }
+}
 
 // Plain PGM keeps the test independent of image fixture codecs.
 function rectangle() {
@@ -16,7 +24,9 @@ function rectangle() {
   return Buffer.concat([Buffer.from("P5\n800 400\n255\n"), pixels])
 }
 
-test("upload through OpenCV to 3D preserves scale and reports invalid input", async t => {
+test("upload through OpenCV to 3D preserves scale without storing drawings", async t => {
+  const before = await legacyFiles()
+  const app = require("./server.js")
   const { planGeometry } = await import("../src/components/planGeometry.js")
   const server = app.listen(0, "127.0.0.1")
   t.after(() => server.close())
@@ -25,17 +35,20 @@ test("upload through OpenCV to 3D preserves scale and reports invalid input", as
   async function post(bytes) {
     const body = new FormData()
     body.set("image", new Blob([bytes]), "room.pgm")
-    return fetch(base + "/upload-floorplan", { method: "POST", body })
+    const response = await fetch(base + "/upload-floorplan", { method: "POST", body })
+    assert.equal(response.headers.get("cache-control"), "private, no-store")
+    return response
   }
 
   const response = await post(rectangle())
   const plan = await response.json()
-  assert.equal(response.status, 200, JSON.stringify(plan))
-  t.after(() => fs.unlink(path.join(__dirname, "uploads", path.basename(plan.maskUrl))))
-  const preview = await fetch(base + plan.maskUrl)
-  assert.equal(preview.status, 200)
-  assert.equal(preview.headers.get("content-type"), "image/png")
-  await preview.arrayBuffer()
+  assert.equal(response.status, 200, plan.error)
+  assert.equal("maskUrl" in plan, false)
+  const preview = Buffer.from(plan.previewPng, "base64")
+  assert.equal(preview.subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
+  assert.equal(preview.readUInt32BE(16), 800)
+  assert.equal(preview.readUInt32BE(20), 400)
+  assert.deepEqual(await legacyFiles(), before)
 
   const { width, depth, boxes } = planGeometry(plan.walls, plan.imageWidth, plan.imageHeight)
   assert.equal(width / depth, 2)
@@ -50,4 +63,8 @@ test("upload through OpenCV to 3D preserves scale and reports invalid input", as
   const bad = await post(Buffer.from("unreadable"))
   assert.equal(bad.status, 422)
   assert.match((await bad.json()).error, /image/)
+
+  const oversized = await post(Buffer.alloc(15 * 1024 * 1024 + 1))
+  assert.equal(oversized.status, 413)
+  assert.deepEqual(await legacyFiles(), before)
 })

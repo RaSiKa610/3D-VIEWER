@@ -33,7 +33,7 @@ The 3D view preserves the source aspect ratio and uses stroke widths for relativ
 │   (Vite + Three.js)    │─── 1. POST /upload-floorplan (Image) ──┐
 └────────────────────────┘                                        │
             ▲                                                     │
-            │ 4. Responds with Walls JSON & Mask URL              ▼
+            │ 4. Returns walls and inline PNG preview            ▼
 ┌────────────────────────┐                               ┌────────────────────────┐
 │     Node/Express       │◄── 3. Returns Walls Coordinates│    Python Engine       │
 │     (Upload Server)    │─── 2. child_process (execFile)─│   (OpenCV + NumPy)     │
@@ -94,7 +94,7 @@ python -m pip install -r backend/requirements.txt
    ```bash
    npm install
    ```
-3. Start the server (runs on `http://localhost:5000`). It creates the upload folder automatically. Set the `PYTHON` environment variable to your interpreter path if necessary.
+3. Start the server (runs on `http://localhost:5000`). Set the `PYTHON` environment variable to your interpreter path if necessary.
    ```bash
    node server.js
    ```
@@ -133,7 +133,14 @@ python -m unittest discover -s backend/processing
 npm test --prefix backend
 ```
 
-These tests exercise measured rooms, all sample blueprints, and the upload-to-geometry path. The server removes the original after processing. Generated previews contain the drawing and remain accessible by URL until removed. Use non-sensitive plans on a shared server.
+These tests exercise measured rooms, all sample blueprints, the upload-to-geometry path and file retention.
+
+## Upload privacy
+
+- OBJ and GLB models load in the browser. Floor plans go to the configured backend for processing. Use HTTPS outside local development.
+- The server processes each drawing in memory and sends it to Python through stdin. The POST response contains normalized walls and a base64 PNG (`previewPng`) with `Cache-Control: private, no-store`. The app writes no upload or preview files and serves no preview URLs. Deploy the frontend and backend together when upgrading from `maskUrl`.
+- The preview includes the drawing. The viewer keeps the result in React state while you use the floor plan pages. Refreshing or leaving those pages clears it. Avoid logging request and response bodies in hosting infrastructure.
+- Older installations may have files in `backend/uploads/`. Review those files separately before deleting anything. Ignoring or untracking files does not remove historical Git copies. The standalone Python CLI still writes a local preview when given an explicit input path.
 
 ## 📁 Key File Structure
 
@@ -143,7 +150,6 @@ These tests exercise measured rooms, all sample blueprints, and the upload-to-ge
 ├── backend/                       # Node Express Backend
 │   ├── processing/
 │   │   └── floorplan_to_json.py  # Computer Vision OpenCV Segmenter
-│   ├── uploads/                   # Temporary directory for floorplans & masks
 │   ├── server.js                  # Main upload server & API layer
 │   └── package.json
 │
@@ -164,7 +170,7 @@ These tests exercise measured rooms, all sample blueprints, and the upload-to-ge
 │   └── main.jsx
 │
 ├── blueprints/                    # Sample blueprints for testing
-├── objects/                       # Sample GLB files for inspection
+├── public/models/                 # Sample GLB files for inspection
 ├── package.json                   # Frontend dependencies
 └── vite.config.js                 # Dev server setup
 ```

@@ -1,4 +1,5 @@
-"""Extract wall centre lines in image coordinates. Only the API normalises them."""
+"""Extract normalized walls and a preview from a floor plan."""
+import base64
 import json
 import sys
 from pathlib import Path
@@ -227,9 +228,11 @@ def extract(image):
 
 
 def main():
-    source = Path(sys.argv[1])
+    # The server pipes the image through stdin. Keep file mode for local CLI use.
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    data = source.read_bytes() if source else sys.stdin.buffer.read()
     try:
-        image = cv2.imdecode(np.fromfile(source, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+        image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
     except cv2.error as error:
         raise ValueError("Invalid image or image too large. Try a smaller PNG or JPEG.") from error
     if image is None:
@@ -242,9 +245,16 @@ def main():
         alpha = image[:, :, 3:] / 255.0
         image = (image[:, :, :3] * alpha + 255 * (1 - alpha)).astype(np.uint8)
     result, overlay = extract(image)
+    ok, png = cv2.imencode(".png", overlay)
+    if not ok:
+        raise ValueError("Could not create the preview.")
+    if source is None:
+        result["previewPng"] = base64.b64encode(png).decode("ascii")
+        print(json.dumps(result))
+        return
     name = Path(sys.argv[2]).name if len(sys.argv) > 2 else source.stem
     path = source.with_name(name + "_mask.png")
-    cv2.imencode(".png", overlay)[1].tofile(path)
+    png.tofile(path)
     print(json.dumps({**result, "maskFile": path.name}))
 
 

@@ -2,67 +2,61 @@ const express = require("express")
 const multer = require("multer")
 const cors = require("cors")
 const { execFile } = require("node:child_process")
-const { randomUUID } = require("node:crypto")
 const path = require("node:path")
-const fs = require("node:fs")
 
 const app = express()
-const uploads = path.join(__dirname, "uploads")
 const script = path.join(__dirname, "processing", "floorplan_to_json.py")
-fs.mkdirSync(uploads, { recursive: true })
 
 app.use(cors())
-// Only expose generated previews. An original drawing is never a public asset.
-app.get("/uploads/:file", (req, res) => {
-  if (!/^[a-f0-9-]{36}_mask\.png$/.test(req.params.file)) return res.sendStatus(404)
-  res.sendFile(req.params.file, { root: uploads })
-})
 
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploads,
-    filename: (_req, _file, cb) => cb(null, randomUUID()),
-  }),
-  limits: { fileSize: 15 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 0 },
 })
 
-function processPlan(file, done) {
+function processPlan(buffer, done) {
   const interpreters = process.env.PYTHON
     ? [process.env.PYTHON]
     : process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]
   function run() {
-    execFile(interpreters.shift(), [script, file.path, file.filename], {
+    const child = execFile(interpreters.shift(), [script], {
       timeout: 45000,
+      // Allow for a base64 PNG up to 1800 x 1800 RGB plus the wall JSON.
+      maxBuffer: 16 * 1024 * 1024,
       env: { ...process.env, OPENCV_IO_MAX_IMAGE_PIXELS: "24000000" },
     }, (error, stdout) => {
       if (error?.code === "ENOENT" && interpreters.length) return run()
       done(error, stdout)
     })
+    // If Python exits early, execFile reports the failure through its callback.
+    child.stdin.on("error", () => child.kill())
+    child.stdin.end(buffer)
   }
   run()
 }
 
 app.get("/", (_req, res) => res.send("3D Viewer backend running 🚀"))
 
-app.post("/upload-floorplan", upload.single("image"), (req, res) => {
+app.post("/upload-floorplan", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store")
+  next()
+}, upload.single("image"), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" })
 
-  processPlan(req.file, (error, stdout) => {
-    fs.unlink(req.file.path, err => {
-      if (err) console.error("Failed to remove source image", err)
-    })
+  processPlan(req.file.buffer, (error, stdout) => {
     try {
       if (error) throw error
       const result = JSON.parse(stdout)
       if (result.error) return res.status(422).json({ error: result.error })
-      const { walls, imageWidth, imageHeight, maskFile } = result
+      const { walls, imageWidth, imageHeight, previewPng } = result
       res.json({
         message: "Processing successful",
         walls, imageWidth, imageHeight,
-        maskUrl: `/uploads/${maskFile}`,
+        previewPng,
       })
     } catch (err) {
-      console.error("Floor plan processing failed", err)
+      // execFile errors can include process output, including the drawing.
+      console.error("Floor plan processing failed", err.code || err.name)
       res.status(500).json({ error: "Processing failed. Check the Python and OpenCV installation." })
     }
   })

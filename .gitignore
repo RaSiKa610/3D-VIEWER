@@ -1,8 +1,20 @@
-# Generated extraction files
+# Local uploads, Python environments and caches
 backend/uploads/
+*_mask.png
 __pycache__/
 *.pyc
 floorenv/
+.venv/
+venv/
+.pytest_cache/
+
+# Sample models live in public/models
+/objects/*.glb
+
+# Local configuration
+.env
+.env.*
+!.env.example
 
 # Logs
 logs

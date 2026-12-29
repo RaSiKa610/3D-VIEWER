@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useEffect, useRef, useState } from "react"
+import { useNavigate, useOutletContext } from "react-router-dom"
 import { motion as Motion } from "framer-motion"
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
@@ -9,6 +9,10 @@ function FloorPlanUpload() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
+  const { setPlan } = useOutletContext()
+  const request = useRef(null)
+
+  useEffect(() => () => request.current?.abort(), [])
 
   const handleUpload = async () => {
     if (!file) {
@@ -21,11 +25,14 @@ function FloorPlanUpload() {
 
     const formData = new FormData()
     formData.append("image", file)
+    const controller = new AbortController()
+    request.current = controller
 
     try {
       const response = await fetch(`${BACKEND}/upload-floorplan`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       })
 
       const data = await response.json()
@@ -36,11 +43,10 @@ function FloorPlanUpload() {
         return
       }
 
-      navigate("/floor-view", { state: {
-        walls: data.walls, maskUrl: data.maskUrl,
-        imageWidth: data.imageWidth, imageHeight: data.imageHeight,
-      } })
+      setPlan(data)
+      navigate("/floor-view")
     } catch (err) {
+      if (controller.signal.aborted) return
       console.error("Upload error:", err)
       setError("Could not reach the server. Make sure the backend is running.")
       setLoading(false)

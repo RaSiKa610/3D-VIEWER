@@ -1,13 +1,10 @@
-import { useLocation } from "react-router-dom"
+import { Navigate, useOutletContext } from "react-router-dom"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import TerminalLogs from "../components/TerminalLogs"
 
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
-
 function FloorView() {
-  const location = useLocation()
-  const walls = location.state?.walls || []
-  const maskUrl = location.state?.maskUrl || null
+  const { plan } = useOutletContext()
+  if (!plan) return <Navigate to="/floor-upload" replace />
 
   return (
     <div
@@ -68,9 +65,9 @@ function FloorView() {
               background: "#111",
             }}
           >
-            {maskUrl ? (
+            {plan.previewPng ? (
               <img
-                src={`${BACKEND}${maskUrl}`}
+                src={`data:image/png;base64,${plan.previewPng}`}
                 alt="Detected walls over the source plan"
                 style={{ width: "100%", display: "block" }}
               />
@@ -104,16 +101,16 @@ function FloorView() {
           >
             Processing Results
           </p>
-          <TerminalLogs plan={location.state} />
+          <TerminalLogs plan={plan} />
         </div>
       </div>
 
       {/* ── Right Panel: 3D Viewer ── */}
       <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
         <FloorPlanViewer
-          walls={walls}
-          imageWidth={location.state?.imageWidth}
-          imageHeight={location.state?.imageHeight}
+          walls={plan.walls}
+          imageWidth={plan.imageWidth}
+          imageHeight={plan.imageHeight}
         />
       </div>
     </div>

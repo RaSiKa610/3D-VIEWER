@@ -9,8 +9,7 @@ export default function Navbar() {
   return (
     <header className="navbar" onKeyDown={event => { if (event.key === "Escape") close() }}>
       <Link to="/" className="brand" onClick={close}>
-        <img src="/mark.svg" alt="" width="32" height="34" />
-        <span>3D Viewer <strong>Pro</strong></span>
+        <img src="/bluaxoon-wordmark.svg" alt="Bluaxoon Studio" width="199" height="26" />
       </Link>
       <nav id="main-links" className={expanded ? "nav-links expanded" : "nav-links"} onClick={close}>
         <NavLink to="/">Home</NavLink>

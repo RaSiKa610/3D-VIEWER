@@ -25,7 +25,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 svg.lucide { flex-shrink: 0; width: 18px; height: 18px; stroke-width: 1.8; }
 .app-container { min-height: 100dvh; display: flex; flex-direction: column; }
 .content { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-h1,h2,h3,.brand { font-family: var(--display); }
+h1,h2,h3 { font-family: var(--display); }
 h1 { letter-spacing: -.052em; font-weight: 600; }
 h2 { font-weight: 550; letter-spacing: -.025em; }
 .primary-btn, .secondary-btn, .icon-btn {
@@ -44,9 +44,8 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   height: var(--header); padding: 0 max(var(--gutter), (100vw - 1480px) / 2);
   border-bottom: 1px solid #ffffff19; background: #101112;
 }
-.brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 650;
-  font-size: 22px; letter-spacing: -.05em; white-space: nowrap; }
-.brand strong { font-weight: 450; color: var(--orange); }
+.brand { display: flex; align-items: center; min-height: 44px; }
+.brand img { width: min(199px, 58vw); height: auto; }
 .nav-links { display: flex; align-items: center; gap: clamp(22px,3.1vw,55px); margin-left: auto; height: 100%; }
 .nav-links a { display: flex; align-items: center; color: #b0b2b8; font-size: 14px; font-weight: 600; height: 100%; position: relative; }
 .nav-links a.active, .nav-links a:hover { color: white; }
@@ -200,8 +199,7 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   .nav-links a { padding: 14px 0; }
   .nav-links a.active { color: var(--orange); }
   .nav-links a.active::after { display: none; }
-  .brand { font-size: 20px; }
-  .brand img { width: 27px; height: 30px; }
+  .brand img { width: min(180px, 58vw); }
   .hero { display: flex; flex-direction: column; gap: 40px; padding: 42px 0 36px; }
   .intro { text-align: center; }
   .intro h1 { font-size: clamp(54px,10vw,83px); line-height: 1; margin: 17px 0; }

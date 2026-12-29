@@ -1,4 +1,4 @@
-# 3D Viewer Pro & Floor Plan Extractor 🚀
+# Bluaxoon Studio
 
 Inspect OBJ and GLB models in your browser or turn a floor plan image into a 3D wall layout. Try the headphones on the home page without uploading a file. Drag to rotate, change the finish, toggle wireframe, or expand the sample to select individual parts in the viewer.
 

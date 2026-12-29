@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react"
 export default function About() {
   return (
     <article className="info">
-      <p className="eyebrow">About 3D Viewer Pro</p>
+      <p className="eyebrow">About Bluaxoon Studio</p>
       <h1>Two ways to explore in 3D.</h1>
       <h2>Inspect a model</h2>
       <p>Open a GLB or OBJ file in your browser. Drag to orbit, scroll to zoom, or click a part to inspect it. Your model stays on this device.</p>

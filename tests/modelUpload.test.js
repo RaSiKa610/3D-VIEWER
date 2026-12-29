@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { readLargeObj } from "../src/components/largeObj.js"
 import { OBJLoader } from "three-stdlib"
 import { createUpload, measureModel, setWireframe } from "../src/components/modelUpload.js"
 
@@ -34,7 +35,8 @@ test("rejects unsupported, empty and oversized files", () => {
     assert.throws(() => createUpload(new File(["abc"], name)), /Choose a/)
   }
   assert.throws(() => createUpload(new File([], "empty.obj")), /empty/)
-  assert.throws(() => createUpload({ name: "huge.obj", size: 30 * 1024 * 1024 + 1 }), /30 MB/)
+  assert.throws(() => createUpload({ name: "huge.obj", size: 256 * 1024 * 1024 + 1 }), /256 MiB/)
+  assert.throws(() => createUpload({ name: "huge.glb", size: 30 * 1024 * 1024 + 1 }), /30 MiB/)
 })
 
 test("wireframe works on all material slots without changing size or center", () => {
@@ -55,4 +57,29 @@ test("empty and zero-size models don't get an infinite scale", () => {
   const loader = new OBJLoader()
   assert.throws(() => measureModel(loader.parse("# no geometry")), /No mesh/)
   assert.throws(() => measureModel(loader.parse("v 1 1 1\nf 1 1 1")), /Invalid model/)
+})
+
+
+test("a 148 MiB scan goes to the large file loader without allocating a blob URL", () => {
+  const file = { name: "scan.OBJ", size: 154979433 }
+  assert.deepEqual(createUpload(file), { name: file.name, format: "obj", file })
+})
+
+test("indexed loader keeps shared vertices and slash references across chunk boundaries", async () => {
+  const header = "#".padEnd(1024 * 1024 - 4, " ") + "\n"
+  const data = "v 0 0 0\r\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1/1 2/2 3/3 4/4"
+  const progress = []
+  const mesh = await readLargeObj(new Blob([header, data]), n => progress.push(n))
+  assert.equal(mesh.positions.length, 12)
+  assert.deepEqual([...mesh.indices], [0, 1, 2, 0, 2, 3])
+  assert.deepEqual([...mesh.normals], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
+  assert.equal(progress.length, 2)
+})
+
+test("indexed loader supports negative indices and rejects broken references", async () => {
+  const vertices = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+  const mesh = await readLargeObj(new Blob([vertices, "f -3//1 -2//1 -1//1"]))
+  assert.deepEqual([...mesh.indices], [0, 1, 2])
+  await assert.rejects(readLargeObj(new Blob([vertices, "f 1 2 5"])), /line 4/)
+  await assert.rejects(readLargeObj(new Blob([vertices])), /No mesh faces/)
 })

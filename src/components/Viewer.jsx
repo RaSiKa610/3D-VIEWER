@@ -1,4 +1,4 @@
-import { Canvas, useLoader } from "@react-three/fiber"
+import { Canvas, useLoader, useThree } from "@react-three/fiber"
 import {
   OrbitControls,
   useGLTF,
@@ -7,6 +7,7 @@ import {
   useProgress,
   useAnimations,
 } from "@react-three/drei"
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
 import { OBJLoader } from "three-stdlib"
 import { Component, Suspense, useEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
@@ -40,7 +41,11 @@ class LoadBoundary extends Component {
 function FittedModel({ object, wireframe, onStats, onSelect }) {
   const { position, scale, stats } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
-  useEffect(() => { applyWireframe(object, wireframe) }, [object, wireframe])
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    applyWireframe(object, wireframe)
+    invalidate()
+  }, [object, wireframe, invalidate])
 
   return (
     <group position={position} scale={scale}>
@@ -62,6 +67,28 @@ function GLTFModel({ url, onAnimationReady, ...props }) {
     return () => { action?.stop() }
   }, [animations, actions, onAnimationReady])
   return <FittedModel object={scene} {...props} />
+}
+
+function IndexedModel({ geometry, ...props }) {
+  const mesh = useMemo(() => {
+    const buffer = new BufferGeometry()
+    buffer.setAttribute("position", new BufferAttribute(geometry.positions, 3))
+    buffer.setAttribute("normal", new BufferAttribute(geometry.normals, 3))
+    buffer.setIndex(new BufferAttribute(geometry.indices, 1))
+    const object = new Mesh(buffer, new MeshStandardMaterial({ side: DoubleSide, roughness: 0.75 }))
+    // Show the broad side of tall Z-up scans rather than looking along their length.
+    buffer.computeBoundingBox()
+    const { min, max } = buffer.boundingBox
+    if (max.z - min.z > Math.max(max.y - min.y, max.x - min.x)) {
+      object.rotation.x = -Math.PI / 2
+    }
+    return object
+  }, [geometry])
+  useEffect(() => () => {
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+  }, [mesh])
+  return <FittedModel object={mesh} {...props} />
 }
 
 function OBJModel({ url, ...props }) {
@@ -188,7 +215,9 @@ function Viewer({ upload, onReset }) {
         )}
 
         <Canvas
-          camera={{ position: [3, 3, 5], fov: 60 }}
+          camera={{ position: upload.geometry ? [0, 0, 2.6] : [3, 3, 5], fov: 60 }}
+          dpr={upload.geometry ? 1 : undefined}
+          frameloop={upload.geometry && !autoRotate ? "demand" : "always"}
           gl={{ preserveDrawingBuffer: true }}
           ref={canvasRef}
         >
@@ -209,7 +238,14 @@ function Viewer({ upload, onReset }) {
             </Html>
           }>
             <Suspense fallback={<Loader />}>
-              {upload.format === "obj" ? (
+              {upload.geometry ? (
+                <IndexedModel
+                  geometry={upload.geometry}
+                  onStats={setStats}
+                  wireframe={wireframe}
+                  onSelect={handleSelect}
+                />
+              ) : upload.format === "obj" ? (
                 <OBJModel
                   url={upload.url}
                   onStats={setStats}

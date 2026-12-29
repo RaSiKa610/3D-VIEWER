@@ -42,9 +42,9 @@ function UploadArea({ onFileSelect }) {
           e.target.value = ""
         }}
       />
-      {error && <p role="alert">{error}</p>}
       <h2>Drag & Drop Your 3D Model</h2>
-      <p>Supported formats: GLB, OBJ</p>
+      <p>OBJ up to 256 MiB · GLB up to 30 MiB</p>
+      {error && <p role="alert" style={{ color: "#fda4af" }}>{error}</p>}
     </div>
   )
 }

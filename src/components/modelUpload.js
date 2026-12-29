@@ -5,7 +5,14 @@ export function createUpload(file) {
   const format = /\.(obj|glb)$/i.exec(file.name)?.[1].toLowerCase()
   if (!format) throw new Error("Choose a .obj or .glb file. Export .gltf as a single .glb first.")
   if (!file.size) throw new Error("The selected file is empty.")
-  if (file.size > 30 * 1024 * 1024) throw new Error("Choose a file up to 30 MB.")
+  const limit = format === "obj" ? 256 : 30
+  if (file.size > limit * 1024 * 1024) {
+    const size = (file.size / 1024 / 1024).toFixed(1)
+    throw new Error(`${file.name} is ${size} MiB. The ${format.toUpperCase()} limit is ${limit} MiB.`)
+  }
+  if (format === "obj" && file.size > 30 * 1024 * 1024) {
+    return { name: file.name, format, file }
+  }
   return { name: file.name, format, url: URL.createObjectURL(file) }
 }
 

@@ -9,7 +9,7 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 ## 🌟 Key Features
 
 ### 1. Interactive 3D Model Inspector (`/viewer`)
-* **Multi-Format Support**: Open one `.obj` mesh or self-contained `.glb` file up to 30 MB. OBJ material libraries and external textures are not imported. For textured models, export as GLB.
+* **Multi-Format Support**: Open one `.obj` mesh up to 256 MiB or a self-contained `.glb` file up to 30 MiB. OBJ files above 30 MiB load in a background worker as a single indexed mesh with generated smooth normals. That path preserves geometry and omits groups, material slots, vertex colors and UVs. OBJ material libraries and external textures are not imported. For textured models, export as GLB.
 * **Auto-Normalization**: Automatically scales, centers, and offsets complex models for immediate canvas alignment.
 * **Granular Mesh Inspection**: Click on any individual mesh element within the 3D model to view detailed polycounts, vertex counts, and mesh-specific identifiers. Selected meshes glow with a custom emissive highlight.
 * **Premium Presentation Controls**:

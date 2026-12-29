@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { motion } from "framer-motion"
+import { motion as Motion } from "framer-motion"
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
 
@@ -36,9 +36,10 @@ function FloorPlanUpload() {
         return
       }
 
-      console.log("API response:", data)
-
-      navigate("/floor-view", { state: { walls: data.walls, maskUrl: data.maskUrl } })
+      navigate("/floor-view", { state: {
+        walls: data.walls, maskUrl: data.maskUrl,
+        imageWidth: data.imageWidth, imageHeight: data.imageHeight,
+      } })
     } catch (err) {
       console.error("Upload error:", err)
       setError("Could not reach the server. Make sure the backend is running.")
@@ -48,7 +49,7 @@ function FloorPlanUpload() {
 
   return (
     <div className="upload-area" style={{ margin: "40px", cursor: "default" }}>
-      <motion.div
+      <Motion.div
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
@@ -129,7 +130,7 @@ function FloorPlanUpload() {
         >
           {loading ? "Processing…" : "Generate 3D Model"}
         </button>
-      </motion.div>
+      </Motion.div>
     </div>
   )
 }

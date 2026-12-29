@@ -1,3 +1,9 @@
+# Generated extraction files
+backend/uploads/
+__pycache__/
+*.pyc
+floorenv/
+
 # Logs
 logs
 *.log

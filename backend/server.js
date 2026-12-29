@@ -1,99 +1,81 @@
 const express = require("express")
 const multer = require("multer")
 const cors = require("cors")
-const { execFile } = require("child_process")
-const path = require("path")
-const fs = require("fs")
+const { execFile } = require("node:child_process")
+const { randomUUID } = require("node:crypto")
+const path = require("node:path")
+const fs = require("node:fs")
 
 const app = express()
+const uploads = path.join(__dirname, "uploads")
+const script = path.join(__dirname, "processing", "floorplan_to_json.py")
+fs.mkdirSync(uploads, { recursive: true })
 
 app.use(cors())
-app.use(express.json())
-
-// Serve uploaded files (including mask images) as static assets
-app.use("/uploads", express.static(path.join(__dirname, "uploads")))
-
-// -------------------------------
-// Multer Storage Config
-// -------------------------------
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, "uploads/")
-  },
-  filename: function (req, file, cb) {
-    cb(null, Date.now() + "-" + file.originalname)
-  }
+// Only expose generated previews. An original drawing is never a public asset.
+app.get("/uploads/:file", (req, res) => {
+  if (!/^[a-f0-9-]{36}_mask\.png$/.test(req.params.file)) return res.sendStatus(404)
+  res.sendFile(req.params.file, { root: uploads })
 })
 
-const upload = multer({ storage: storage })
-
-// -------------------------------
-// Basic Routes
-// -------------------------------
-app.get("/", (req, res) => {
-  res.send("3D Viewer backend running 🚀")
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: uploads,
+    filename: (_req, _file, cb) => cb(null, randomUUID()),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
 })
 
-// -------------------------------
-// ✅ NEW ROUTE: FLOOR PLAN UPLOAD
-// -------------------------------
-app.post("/upload-floorplan", upload.single("image"), (req, res) => {
-
-  if (!req.file) {
-    return res.status(400).json({ error: "No file uploaded" })
-  }
-
-  const imagePath = req.file.path
-  // Derive a stable base name from the uploaded filename (no extension)
-  const baseName = path.basename(req.file.filename, path.extname(req.file.filename))
-
-  console.log("Blueprint uploaded:", imagePath)
-
-  // Run Python script — use execFile to avoid shell injection
-  const pythonScript = path.join(__dirname, "processing", "floorplan_to_json.py")
-
-  // Try python3 first (standard on Linux/Mac), fall back to python (Windows / some envs)
-  const tryExec = (executables, args, callback) => {
-    if (executables.length === 0) {
-      return callback(new Error("No Python executable found (tried python3, python)"))
-    }
-    const exe = executables[0]
-    const rest = executables.slice(1)
-    execFile(exe, args, (error, stdout, stderr) => {
-      if (error && rest.length > 0) {
-        return tryExec(rest, args, callback)
-      }
-      callback(error, stdout, stderr)
+function processPlan(file, done) {
+  const interpreters = process.env.PYTHON
+    ? [process.env.PYTHON]
+    : process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]
+  function run() {
+    execFile(interpreters.shift(), [script, file.path, file.filename], {
+      timeout: 45000,
+      env: { ...process.env, OPENCV_IO_MAX_IMAGE_PIXELS: "24000000" },
+    }, (error, stdout) => {
+      if (error?.code === "ENOENT" && interpreters.length) return run()
+      done(error, stdout)
     })
   }
+  run()
+}
 
-  tryExec(["python3", "python"], [pythonScript, imagePath, baseName], (error, stdout, stderr) => {
+app.get("/", (_req, res) => res.send("3D Viewer backend running 🚀"))
 
-    if (error) {
-      console.error("Python error:", error)
-      if (stderr) console.error("Python stderr:", stderr)
-      return res.status(500).json({ error: "Processing failed", detail: error.message })
-    }
+app.post("/upload-floorplan", upload.single("image"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded" })
 
+  processPlan(req.file, (error, stdout) => {
+    fs.unlink(req.file.path, err => {
+      if (err) console.error("Failed to remove source image", err)
+    })
     try {
+      if (error) throw error
       const result = JSON.parse(stdout)
-
+      if (result.error) return res.status(422).json({ error: result.error })
+      const { walls, imageWidth, imageHeight, maskFile } = result
       res.json({
         message: "Processing successful",
-        walls: result.walls,
-        maskUrl: `/uploads/${result.maskFile}`
+        walls, imageWidth, imageHeight,
+        maskUrl: `/uploads/${maskFile}`,
       })
-
     } catch (err) {
-      console.error("JSON parse error:", err)
-      res.status(500).json({ error: "Invalid JSON from Python" })
+      console.error("Floor plan processing failed", err)
+      res.status(500).json({ error: "Processing failed. Check the Python and OpenCV installation." })
     }
   })
 })
 
-// -------------------------------
-// Start Server
-// -------------------------------
-app.listen(5000, () => {
-  console.log("Server running on port 5000")
+app.use((error, _req, res, next) => {
+  if (!(error instanceof multer.MulterError)) return next(error)
+  const tooLarge = error.code === "LIMIT_FILE_SIZE"
+  res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Use an image under 15 MB." : "Invalid upload." })
 })
+
+if (require.main === module) {
+  app.listen(5000, () => console.log("Server running on port 5000"))
+}
+
+module.exports = app

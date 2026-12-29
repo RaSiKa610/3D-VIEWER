@@ -1,11 +1,11 @@
-import { motion } from "framer-motion"
+import { motion as Motion } from "framer-motion"
 import NeuralBackground from "../components/NeuralBackground"
 
 function About() {
   return (
     <>
       <NeuralBackground />
-      <motion.div
+      <Motion.div
         className="glass-page"
         initial={{ opacity: 0, y: 60 }}
         animate={{ opacity: 1, y: 0 }}
@@ -29,7 +29,7 @@ function About() {
         This project demonstrates advanced front-end engineering,
         real-time graphics handling and modern SaaS UI design.
       </p>
-    </motion.div>
+    </Motion.div>
     </>
   )
 }

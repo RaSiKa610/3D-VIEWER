@@ -1,11 +1,11 @@
-import { motion } from "framer-motion"
+import { motion as Motion } from "framer-motion"
 import NeuralBackground from "../components/NeuralBackground"
 
 function Contact() {
   return (
     <>
     <NeuralBackground/>
-    <motion.div
+    <Motion.div
       className="glass-page"
       initial={{ opacity: 0, y: 60 }}
       animate={{ opacity: 1, y: 0 }}
@@ -22,7 +22,7 @@ function Contact() {
         <p><strong>Phone:</strong> +91 XXXXX XXXXX</p>
         <p><strong>Location:</strong> India</p>
       </div>
-    </motion.div>
+    </Motion.div>
     </>
   )
 }

@@ -58,7 +58,7 @@ function FloorView() {
               letterSpacing: "0.06em",
             }}
           >
-            Intermediate Mask
+            Detected Walls
           </p>
           <div
             style={{
@@ -71,7 +71,7 @@ function FloorView() {
             {maskUrl ? (
               <img
                 src={`${BACKEND}${maskUrl}`}
-                alt="Intermediate CV mask"
+                alt="Detected walls over the source plan"
                 style={{ width: "100%", display: "block" }}
               />
             ) : (
@@ -102,15 +102,19 @@ function FloorView() {
               letterSpacing: "0.06em",
             }}
           >
-            Processing Logs
+            Processing Results
           </p>
-          <TerminalLogs />
+          <TerminalLogs plan={location.state} />
         </div>
       </div>
 
       {/* ── Right Panel: 3D Viewer ── */}
       <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
-        <FloorPlanViewer walls={walls} />
+        <FloorPlanViewer
+          walls={walls}
+          imageWidth={location.state?.imageWidth}
+          imageHeight={location.state?.imageHeight}
+        />
       </div>
     </div>
   )

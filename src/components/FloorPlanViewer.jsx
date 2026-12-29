@@ -2,18 +2,20 @@ import { useEffect, useRef } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
-// ── constants ──────────────────────────────────────────────────────────────────
-const WORLD_SIZE   = 500   // the floor plan maps to a 500×500 unit world
-const WALL_HEIGHT  = 40    // 3-D height of each wall segment (units)
-const WALL_THICK   = 8     // wall thickness (units) – thin but visible
+import { planGeometry } from "./planGeometry"
 
-function FloorPlanViewer({ walls = [] }) {
+const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
+
+function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
   const mountRef = useRef(null)
 
   useEffect(() => {
     const el = mountRef.current
     if (!el) return
 
+    const plan = planGeometry(walls, imageWidth, imageHeight)
+    const centerX = plan.width / 2
+    const centerZ = plan.depth / 2
     const width  = el.clientWidth  || window.innerWidth
     const height = el.clientHeight || window.innerHeight
 
@@ -24,19 +26,26 @@ function FloorPlanViewer({ walls = [] }) {
 
     // ── Camera ────────────────────────────────────────────────────────────────
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 5000)
-    camera.position.set(WORLD_SIZE * 0.8, WORLD_SIZE * 1.2, WORLD_SIZE * 0.8)
-    camera.lookAt(WORLD_SIZE / 2, 0, WORLD_SIZE / 2)
+    const fitCamera = () => {
+      const radius = Math.hypot(plan.width, plan.depth, WALL_HEIGHT) / 2
+      const halfAngle = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1))
+      const distance = radius * 1.08 / Math.sin(halfAngle)
+      camera.position.set(0.3, 1.2, 0.3).setLength(distance)
+      camera.position.add(new THREE.Vector3(centerX, WALL_HEIGHT / 2, centerZ))
+      camera.lookAt(centerX, WALL_HEIGHT / 2, centerZ)
+    }
+    fitCamera()
 
     // ── Renderer ──────────────────────────────────────────────────────────────
     const renderer = new THREE.WebGLRenderer({ antialias: true })
-    renderer.setPixelRatio(window.devicePixelRatio)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(width, height)
     renderer.shadowMap.enabled = true
     el.appendChild(renderer.domElement)
 
     // ── Controls ──────────────────────────────────────────────────────────────
     const controls = new OrbitControls(camera, renderer.domElement)
-    controls.target.set(WORLD_SIZE / 2, 0, WORLD_SIZE / 2)
+    controls.target.set(centerX, WALL_HEIGHT / 2, centerZ)
     controls.enableDamping = true
     controls.dampingFactor = 0.06
     controls.minDistance = 50
@@ -53,15 +62,15 @@ function FloorPlanViewer({ walls = [] }) {
     scene.add(sun)
 
     const fillLight = new THREE.PointLight(0x7c3aed, 0.6, 1200)
-    fillLight.position.set(WORLD_SIZE / 2, 200, WORLD_SIZE / 2)
+    fillLight.position.set(centerX, 200, centerZ)
     scene.add(fillLight)
 
     // ── Grid / Floor ──────────────────────────────────────────────────────────
-    const gridHelper = new THREE.GridHelper(WORLD_SIZE * 1.5, 30, 0x333333, 0x222222)
-    gridHelper.position.set(WORLD_SIZE / 2, 0, WORLD_SIZE / 2)
+    const gridHelper = new THREE.GridHelper(750, 30, 0x333333, 0x222222)
+    gridHelper.position.set(centerX, 0, centerZ)
     scene.add(gridHelper)
 
-    const floorGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE)
+    const floorGeo = new THREE.PlaneGeometry(plan.width, plan.depth)
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x1a1a2e,
       roughness: 0.9,
@@ -69,7 +78,7 @@ function FloorPlanViewer({ walls = [] }) {
     })
     const floor = new THREE.Mesh(floorGeo, floorMat)
     floor.rotation.x = -Math.PI / 2
-    floor.position.set(WORLD_SIZE / 2, -0.5, WORLD_SIZE / 2)
+    floor.position.set(centerX, -0.5, centerZ)
     floor.receiveShadow = true
     scene.add(floor)
 
@@ -83,46 +92,19 @@ function FloorPlanViewer({ walls = [] }) {
     })
 
     // ── Build wall meshes ─────────────────────────────────────────────────────
-    console.log(`[FloorPlanViewer] rendering ${walls.length} wall segments`)
-
-    walls.forEach((wall) => {
-      const { x1, y1, x2, y2 } = wall
-
-      // Convert normalised (0-1) coords → world space
-      // Image Y axis points down; Three.js Z axis points toward viewer → flip Y
-      const wx1 = x1 * WORLD_SIZE
-      const wz1 = y1 * WORLD_SIZE   // image Y → world Z
-      const wx2 = x2 * WORLD_SIZE
-      const wz2 = y2 * WORLD_SIZE
-
-      const dx     = wx2 - wx1
-      const dz     = wz2 - wz1
-      const length = Math.sqrt(dx * dx + dz * dz)
-
-      if (length < 1) return   // skip degenerate segments
-
-      const geo  = new THREE.BoxGeometry(length, WALL_HEIGHT, WALL_THICK)
-      const mesh = new THREE.Mesh(geo, wallMat)
-
-      // Centre of the wall segment
-      mesh.position.set(
-        (wx1 + wx2) / 2,
-        WALL_HEIGHT / 2,
-        (wz1 + wz2) / 2
-      )
-
-      // Rotate to align with the wall direction
-      mesh.rotation.y = -Math.atan2(dz, dx)
-
-      mesh.castShadow    = true
-      mesh.receiveShadow = true
-      scene.add(mesh)
+    const wallGeo = new THREE.BoxGeometry(1, 1, 1)
+    const meshes = new THREE.InstancedMesh(wallGeo, wallMat, plan.boxes.length)
+    const transform = new THREE.Object3D()
+    plan.boxes.forEach(({ x, z, length, angle, thickness }, index) => {
+      transform.position.set(x, WALL_HEIGHT / 2, z)
+      transform.rotation.y = angle
+      transform.scale.set(length, WALL_HEIGHT, thickness)
+      transform.updateMatrix()
+      meshes.setMatrixAt(index, transform.matrix)
     })
-
-    // If no walls at all, show placeholder text in console
-    if (walls.length === 0) {
-      console.warn("[FloorPlanViewer] No walls received — check backend response")
-    }
+    meshes.castShadow = true
+    meshes.receiveShadow = true
+    scene.add(meshes)
 
     // ── Handle window resize ──────────────────────────────────────────────────
     const onResize = () => {
@@ -148,12 +130,19 @@ function FloorPlanViewer({ walls = [] }) {
       cancelAnimationFrame(animId)
       window.removeEventListener("resize", onResize)
       controls.dispose()
+      meshes.dispose()
+      wallGeo.dispose()
+      wallMat.dispose()
+      gridHelper.dispose()
+      floorGeo.dispose()
+      floorMat.dispose()
+      sun.shadow.dispose()
       renderer.dispose()
       if (el.contains(renderer.domElement)) {
         el.removeChild(renderer.domElement)
       }
     }
-  }, [walls])
+  }, [walls, imageWidth, imageHeight])
 
   return (
     <div

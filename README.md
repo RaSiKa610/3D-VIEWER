@@ -19,17 +19,9 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 * **High-Res Export**: Capture and download high-resolution screenshots (`PNG`) of the canvas directly from the browser.
 
 ### 2. 2D-to-3D Floor Plan Extractor (`/floor-upload`)
-* **Blueprint Upload**: Drop any standard image format (`PNG`, `JPG`, `JPEG`) containing a floor plan.
-* **Computer Vision Pipeline**: Powered by an OpenCV engine that extracts wall vectors:
-  1. **Preprocessing**: Gaussian smoothing and binary thresholding.
-  2. **Morphological Cleanup**: Multi-stage opening/closing filters to erase fine noise while bridging breaks in structural walls.
-  3. **Feature Detection**: Canny edge extraction followed by a **Probabilistic Hough Line Transform** (`HoughLinesP`) to compute geometric segment coordinates.
-  4. **Dynamic Fallback**: Contour-bounding heuristics for low-contrast sketches.
-* **Interactive 3D Virtualization**:
-  * Real-world unit coordinate conversion.
-  * Auto-extruded wall dimensions (thickness, length, height) centered in a modern dark grid environment.
-  * Atmospheric depth with soft fog, purple emissive spotlights, dynamic directional shadows, and reflection properties.
-* **Live Developer Panel**: Monitor the extraction pipeline in real time with the **Intermediate Mask Display** and scrolling **Terminal Logs**.
+Upload a PNG or JPEG of one overhead plan (up to 15 MB, 24 megapixels). Use a straight scan with high contrast. The extractor aligns rotated drawings, measures horizontal and vertical wall bands, and checks for solid diagonal segments. The preview marks detected walls in blue.
+
+The 3D view preserves the source aspect ratio and uses stroke widths for relative wall thickness. A clean gap stays open. Wall height is assumed, and units are relative. The extractor cannot infer real-world dimensions, classify doors and windows, or reliably distinguish all furniture and annotations. Crop out titles and other plans for best results. Check the overlay before relying on the layout.
 
 ---
 
@@ -83,14 +75,14 @@ Make sure you have the following installed on your system:
 
 ### Step 1: Clone and Prepare Workspace
 ```bash
-git clone https://github.com/your-username/3d-viewer-pro.git
-cd 3d-viewer-pro
+git clone https://github.com/RaSiKa610/3D-VIEWER.git
+cd 3D-VIEWER
 ```
 
 ### Step 2: Set Up Python Engine
 Navigate to the root or ensure your system Python environment has the necessary libraries:
 ```bash
-pip install opencv-python numpy
+python -m pip install -r backend/requirements.txt
 ```
 
 ### Step 3: Configure Backend Server
@@ -102,11 +94,7 @@ pip install opencv-python numpy
    ```bash
    npm install
    ```
-3. Make sure an `uploads/` directory exists inside `/backend`:
-   ```bash
-   mkdir uploads
-   ```
-4. Start the server (runs on `http://localhost:5000`):
+3. Start the server (runs on `http://localhost:5000`). It creates the upload folder automatically. Set the `PYTHON` environment variable to your interpreter path if necessary.
    ```bash
    node server.js
    ```
@@ -136,6 +124,17 @@ pip install opencv-python numpy
 
 ---
 
+## Floor plan checks
+
+From the repository root after installing the backend and Python dependencies, run
+
+```bash
+python -m unittest discover -s backend/processing
+npm test --prefix backend
+```
+
+These tests exercise measured rooms, all sample blueprints, and the upload-to-geometry path. The server removes the original after processing. Generated previews contain the drawing and remain accessible by URL until removed. Use non-sensitive plans on a shared server.
+
 ## 📁 Key File Structure
 
 ```
@@ -153,7 +152,7 @@ pip install opencv-python numpy
 │   │   ├── FloorPlanViewer.jsx    # Custom vanilla Three.js floorplan renderer
 │   │   ├── Viewer.jsx             # React Three Fiber 3D asset model inspector
 │   │   ├── NeuralBackground.jsx   # Beautiful animated landing background
-│   │   └── TerminalLogs.jsx       # Dev log console for backend feedback
+│   │   └── TerminalLogs.jsx       # Extraction result summary
 │   │
 │   ├── pages/
 │   │   ├── Home.jsx               # Gorgeous premium landing page
@@ -174,9 +173,9 @@ pip install opencv-python numpy
 
 ## 📝 Troubleshooting & Optimization
 
-* **Python Command Errors**: The Node backend is configured to search for `python3` first, followed by `python`. If your platform uses a custom Python alias, modify line 70 of `backend/server.js` or ensure Python is added to your environment `PATH`.
+* **Python Command Errors**: Set `PYTHON` to the Python executable where you installed the dependencies. The server uses `python` first on Windows and `python3` first on macOS and Linux.
 * **OpenCV missing modules**: If you encounter errors like `ModuleNotFoundError: No module named 'cv2'`, run `pip install opencv-python` in your correct active global/virtual environment.
-* **Large Blueprint Slowdown**: The Python script automatically scales down blueprints exceeding `1200px` on their longest side. This protects the Hough Line calculation from latency while preserving accurate architectural proportions.
+* **Large Blueprint Slowdown**: The Python script automatically scales down blueprints exceeding `1800px` on their longest side. This protects wall detection from latency while preserving accurate architectural proportions.
 * **Mesh click alignment**: Make sure to click inside structural lines in the Canvas. When inspecting external models, ensure they contain standard polygon coordinate maps so vertex metrics calculate successfully.
 
 ---

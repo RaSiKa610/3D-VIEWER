@@ -3,33 +3,21 @@ import { motion, AnimatePresence } from "framer-motion"
 
 const MotionDiv = motion.div
 
-const LOG_LINES = [
-  "$ Initializing CV engine...",
-  "$ Loading image into memory...",
-  "$ Converting to grayscale...",
-  "$ Applying binary threshold (200)...",
-  "$ Morphological close — kernel 7×7...",
-  "$ Dilating walls — 2 iterations...",
-  "$ Saving intermediate mask...",
-  "$ Detecting external contours...",
-  "$ Filtering noise (area < 5000px)...",
-  "$ Building bounding rectangles...",
-  "$ Generating wall segments...",
-  "$ Serializing JSON output...",
-  "$ Constructing 3D geometry...",
-  "$ Scene ready ✔",
-]
-
-const LINE_INTERVAL_MS = 400
-
-function TerminalLogs() {
+function TerminalLogs({ plan }) {
+  const lines = plan?.walls?.length ? [
+    `$ Source: ${plan.imageWidth} × ${plan.imageHeight} px`,
+    `$ Wall segments: ${plan.walls.length}`,
+    "$ Scale: relative to source image",
+    "$ Height: assumed",
+    "$ Blue lines show detected walls",
+  ] : ["$ No floor plan loaded"]
   const [visibleCount, setVisibleCount] = useState(0)
 
   useEffect(() => {
-    if (visibleCount >= LOG_LINES.length) return
-    const timer = setTimeout(() => setVisibleCount((c) => c + 1), LINE_INTERVAL_MS)
+    if (visibleCount >= lines.length) return
+    const timer = setTimeout(() => setVisibleCount((c) => c + 1), 150)
     return () => clearTimeout(timer)
-  }, [visibleCount])
+  }, [visibleCount, lines.length])
 
   return (
     <div
@@ -50,7 +38,7 @@ function TerminalLogs() {
         ── floorplan_to_json.py ──
       </div>
       <AnimatePresence>
-        {LOG_LINES.slice(0, visibleCount).map((line, i) => (
+        {lines.slice(0, visibleCount).map((line, i) => (
           <MotionDiv
             key={i}
             initial={{ opacity: 0, x: -8 }}
@@ -62,7 +50,7 @@ function TerminalLogs() {
           </MotionDiv>
         ))}
       </AnimatePresence>
-      {visibleCount < LOG_LINES.length && (
+      {visibleCount < lines.length && (
         <span className="terminal-cursor" />
       )}
     </div>

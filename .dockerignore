@@ -1,0 +1,23 @@
+# Send only build inputs. Keep drawings, local configuration and Git history out.
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!public/
+!public/**
+!src/
+!src/**
+!backend/
+backend/**
+!backend/package.json
+!backend/package-lock.json
+!backend/requirements.txt
+!backend/runtime.js
+!backend/server.js
+!backend/processing/
+backend/processing/**
+!backend/processing/floorplan_to_json.py
+**/.env*
+**/node_modules
+**/__pycache__

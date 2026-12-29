@@ -1,9 +1,10 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "node --test floorplan.test.cjs"
+    "start": "node server.js",
+    "test": "node --test floorplan.test.cjs deployment.test.cjs"
   },
   "keywords": [],
   "author": "",

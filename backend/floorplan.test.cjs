@@ -26,7 +26,7 @@ function rectangle() {
 
 test("upload through OpenCV to 3D preserves scale without storing drawings", async t => {
   const before = await legacyFiles()
-  const app = require("./server.js")
+  const app = require("./server.js").createApp()
   const { planGeometry } = await import("../src/components/planGeometry.js")
   const server = app.listen(0, "127.0.0.1")
   t.after(() => server.close())

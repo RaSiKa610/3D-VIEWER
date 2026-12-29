@@ -52,78 +52,63 @@ The 3D view preserves the source aspect ratio and uses stroke widths for relativ
 * **Linting**: ESLint, Globals
 
 ### Backend (`/backend`)
-* **Server Framework**: Node.js, Express v5 (Pre-release)
+* **Server Framework**: Node.js, Express v5
 * **File Handling**: Multer (Multipart uploads)
 * **Network**: CORS
 * **Automation**: Python integration via asynchronous subprocess execution (`child_process.execFile`)
 
 ### Computer Vision Pipeline (`/backend/processing`)
 * **Language**: Python 3
-* **Image Processing**: OpenCV (`opencv-python`)
+* **Image Processing**: OpenCV (`opencv-python-headless`)
 * **Vector Mathematics**: NumPy
 
 ---
 
-## ⚙️ Installation & Setup
+## Run locally
 
-### Prerequisites
-Make sure you have the following installed on your system:
-* [Node.js](https://nodejs.org/) (v18.x or newer)
-* [Python 3.x](https://www.python.org/downloads/)
-* Pip (Python Package Installer)
+Use Node.js 22.13+ or 24, npm, Python 3.11+ and pip. From the repository root, activate a Python virtual environment and install the dependencies.
 
----
-
-### Step 1: Clone and Prepare Workspace
-```bash
-git clone https://github.com/RaSiKa610/3D-VIEWER.git
-cd 3D-VIEWER
-```
-
-### Step 2: Set Up Python Engine
-Navigate to the root or ensure your system Python environment has the necessary libraries:
-```bash
+```sh
+npm ci
+npm ci --prefix backend
 python -m pip install -r backend/requirements.txt
 ```
 
-### Step 3: Configure Backend Server
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Install Node dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the server (runs on `http://localhost:5000`). Set the `PYTHON` environment variable to your interpreter path if necessary.
-   ```bash
-   node server.js
-   ```
+For development, start `npm run dev:api` in one terminal and `npm run dev` in a second. Open the Vite URL. Vite forwards `/upload-floorplan` and `/health` to the local API on port 5000 by default. Both root commands read an optional `.env` based on `.env.example`.
 
-### Step 4: Configure & Run Frontend
-1. Return to the root folder in a new terminal window:
-   ```bash
-   cd ..
-   ```
-2. Install frontend dependencies:
-   ```bash
-   npm install
-   ```
-3. Create a `.env` file (or copy `.env.example`):
-   ```bash
-   cp .env.example .env
-   ```
-   Ensure it contains the server connection string:
-   ```env
-   VITE_BACKEND_URL=http://localhost:5000
-   ```
-4. Launch the Vite development server:
-   ```bash
-   npm run dev
-   ```
-5. Open your browser to `http://localhost:5173` (or the port specified in terminal).
+For a production-style test, stop the development API, then run
 
----
+```sh
+npm run build
+npm start
+```
+
+Visit [the status endpoint](http://127.0.0.1:5000/health) and [the floor plan page](http://127.0.0.1:5000/floor-upload). Try `blueprints/floor.jpg`. It should produce an overlay and 15 wall segments. The server checks the Python extractor at startup and exits with a setup error if it cannot load.
+
+## Deploy as one web service
+
+Use a host that supports long-running Linux containers. Set the build context to the repository root and use the included `Dockerfile`. It builds the frontend, installs Express and the Python dependencies, and serves both the site and the API from one port. Use the default container command, route traffic to the assigned `PORT` (default 5000), enable HTTPS and configure `GET /health` as the readiness check. No persistent upload storage is required.
+
+To try the image locally with a different port, run
+
+```sh
+docker build -t viewer-app .
+docker run --rm -e PORT=8080 -p 127.0.0.1:8080:8080 viewer-app
+```
+
+Visit `http://127.0.0.1:8080/floor-upload`. For deployment without Docker, install both sets of npm dependencies and the Python requirements as above, run `npm run build`, then use `npm start`. Keep the backend directory and the built `dist/` together. Configure the reverse proxy to preserve the public Host header, allow 15 MiB images plus multipart overhead and allow for the 45-second processing timeout. Avoid logging upload bodies.
+
+| Setting | When to set it |
+| --- | --- |
+| `PORT` | The server reads the host-provided port at startup. Defaults to 5000. |
+| `HOST` | Defaults to `0.0.0.0` for containers. Set `127.0.0.1` for local-only access. |
+| `PYTHON` | Optional absolute path to the interpreter with NumPy and headless OpenCV installed. The container sets this automatically. |
+| `VITE_BACKEND_URL` | Only for a separately built frontend. Set the public HTTPS API base URL before building it. Remove any old localhost override for single-service deployments. |
+| `ALLOWED_ORIGINS` | Optional comma-separated list of exact external frontend origins, including scheme and port if nonstandard. By default browser uploads must come from the same host. |
+
+### Separate frontend and backend
+
+If using static frontend hosting, publish `dist/` with React route rewrites to `index.html`. Run `npm start --prefix backend` on a Python-capable Node host with the backend dependencies installed. Supply environment variables through that host. For example, build the frontend with `VITE_BACKEND_URL=https://api.example.com` and set `ALLOWED_ORIGINS=https://viewer.example.com` on the API. Rebuild after changing a Vite variable. Origin checks apply to browsers and do not authenticate API clients.
 
 ## Viewer checks
 
@@ -185,7 +170,7 @@ These tests exercise measured rooms, all sample blueprints, the upload-to-geomet
 ## 📝 Troubleshooting & Optimization
 
 * **Python Command Errors**: Set `PYTHON` to the Python executable where you installed the dependencies. The server uses `python` first on Windows and `python3` first on macOS and Linux.
-* **OpenCV missing modules**: If you encounter errors like `ModuleNotFoundError: No module named 'cv2'`, run `pip install opencv-python` in your correct active global/virtual environment.
+* **OpenCV missing modules**: Install `backend/requirements.txt` in the Python environment used by the server. Use a fresh virtual environment to avoid conflicting OpenCV packages.
 * **Large Blueprint Slowdown**: The Python script automatically scales down blueprints exceeding `1800px` on their longest side. This protects wall detection from latency while preserving accurate architectural proportions.
 * **Mesh click alignment**: Make sure to click inside structural lines in the Canvas. When inspecting external models, ensure they contain standard polygon coordinate maps so vertex metrics calculate successfully.
 

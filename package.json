@@ -4,11 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "start": "node --env-file-if-exists=.env backend/server.js --web",
+    "dev:api": "node --env-file-if-exists=.env backend/server.js",
+    "dev": "vite --configLoader native",
+    "build": "vite build --configLoader native",
     "test": "node --test tests/*.test.js",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview --configLoader native"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import { motion as Motion } from "framer-motion"
 
-const BACKEND = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000"
+// Use this website's origin unless the API is deliberately hosted separately.
+const BACKEND = (import.meta.env.VITE_BACKEND_URL || "").trim().replace(/\/+$/, "")
 
 function FloorPlanUpload() {
   const [file, setFile] = useState(null)
@@ -35,11 +36,17 @@ function FloorPlanUpload() {
         signal: controller.signal,
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (!response.ok) {
-        setError(data.error || "Processing failed. Please try again.")
-        setLoading(false)
+        const fallback = response.status === 413
+          ? "This upload exceeds the server's size limit. Try a smaller image."
+          : `Floor plan service returned HTTP ${response.status}. Please try again.`
+        setError(data?.error || fallback)
+        return
+      }
+      if (!Array.isArray(data?.walls) || !data.previewPng) {
+        setError("The floor plan service returned an unexpected response. Check the API address.")
         return
       }
 
@@ -48,8 +55,9 @@ function FloorPlanUpload() {
     } catch (err) {
       if (controller.signal.aborted) return
       console.error("Upload error:", err)
-      setError("Could not reach the server. Make sure the backend is running.")
-      setLoading(false)
+      setError("Could not reach the floor plan service. Check your connection and try again.")
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
 

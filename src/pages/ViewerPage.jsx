@@ -6,6 +6,7 @@ import UploadArea from "../components/UploadArea"
 import LargeObjUpload from "../components/LargeObjUpload"
 import Viewer from "../components/Viewer"
 import NeuralBackground from "../components/NeuralBackground"
+import WebGLGuard from "../components/WebGLGuard"
 
 function ViewerPage() {
   const [upload, setUpload] = useState(null)
@@ -24,11 +25,13 @@ function ViewerPage() {
   return (
     <>
       <NeuralBackground />
-      {upload ? (
-        <ModelViewer upload={upload} onReset={() => setUpload(null)} />
-      ) : (
-        <UploadArea onFileSelect={setUpload} />
-      )}
+      <WebGLGuard onReset={upload ? () => setUpload(null) : undefined}>
+        {upload ? (
+          <ModelViewer upload={upload} onReset={() => setUpload(null)} />
+        ) : (
+          <UploadArea onFileSelect={setUpload} />
+        )}
+      </WebGLGuard>
     </>
   )
 }

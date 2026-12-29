@@ -3,10 +3,20 @@ import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
 import { planGeometry } from "./planGeometry"
+import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 
-function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1 }) {
+  const plan = { walls, imageWidth, imageHeight }
+  return (
+    <WebGLGuard plan={plan}>
+      <FloorPlanScene {...plan} />
+    </WebGLGuard>
+  )
+}
+
+function FloorPlanScene({ walls, imageWidth, imageHeight }) {
   const mountRef = useRef(null)
 
   useEffect(() => {

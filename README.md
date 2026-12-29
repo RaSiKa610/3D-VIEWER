@@ -112,6 +112,8 @@ If using static frontend hosting, publish `dist/` with React route rewrites to `
 
 ## Viewer checks
 
+The 3D viewers require WebGL 2. When unavailable, the model page explains how to retry and the floor plan page draws the detected walls in 2D. If a running view loses its graphics context, use **Retry 3D** to reopen it without re-uploading the file. Refreshing the page clears the current upload.
+
 Run `npm test` from the root for model loading, material isolation, selection, camera movement and animation playback.
 
 ## Floor plan checks

@@ -1,33 +1,30 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useLoader } from "@react-three/fiber"
+import { useGLTF } from "@react-three/drei"
+import { OBJLoader } from "three-stdlib"
 import UploadArea from "../components/UploadArea"
 import Viewer from "../components/Viewer"
 import NeuralBackground from "../components/NeuralBackground"
 
 function ViewerPage() {
-  const [fileUrl, setFileUrl] = useState(null)
-  const [fileName, setFileName] = useState("")
+  const [upload, setUpload] = useState(null)
 
-  const handleFileSelect = (file) => {
-    const url = URL.createObjectURL(file)
-    setFileUrl(url)
-    setFileName(file.name)
-  }
-
-  const resetViewer = () => {
-    setFileUrl(null)
-    setFileName("")
-  }
+  useEffect(() => {
+    if (!upload) return
+    return () => {
+      if (upload.format === "obj") useLoader.clear(OBJLoader, upload.url)
+      else useGLTF.clear(upload.url)
+      URL.revokeObjectURL(upload.url)
+    }
+  }, [upload])
 
   return (
     <>
-    <NeuralBackground />
-      {!fileUrl && <UploadArea onFileSelect={handleFileSelect} />}
-      {fileUrl && (
-        <Viewer
-          fileUrl={fileUrl}
-          fileName={fileName}
-          onReset={resetViewer}
-        />
+      <NeuralBackground />
+      {upload ? (
+        <Viewer upload={upload} onReset={() => setUpload(null)} />
+      ) : (
+        <UploadArea onFileSelect={setUpload} />
       )}
     </>
   )

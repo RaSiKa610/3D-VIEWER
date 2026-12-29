@@ -1,0 +1,41 @@
+import { Box3, Vector3 } from "three"
+
+// Object URLs are opaque. Keep the original format alongside the URL.
+export function createUpload(file) {
+  const format = /\.(obj|glb)$/i.exec(file.name)?.[1].toLowerCase()
+  if (!format) throw new Error("Choose a .obj or .glb file. Export .gltf as a single .glb first.")
+  if (!file.size) throw new Error("The selected file is empty.")
+  if (file.size > 30 * 1024 * 1024) throw new Error("Choose a file up to 30 MB.")
+  return { name: file.name, format, url: URL.createObjectURL(file) }
+}
+
+export function measureModel(object) {
+  let meshCount = 0
+  let vertexCount = 0
+  object.traverse(child => {
+    if (!child.isMesh) return
+    meshCount++
+    vertexCount += child.geometry.attributes.position?.count ?? 0
+  })
+  if (!vertexCount) throw new Error("No mesh geometry found.")
+
+  const bounds = new Box3().setFromObject(object)
+  const size = bounds.getSize(new Vector3())
+  const extent = Math.max(size.x, size.y, size.z)
+  if (!Number.isFinite(extent) || extent <= 0) throw new Error("Invalid model dimensions.")
+
+  // Apply the fit to a parent group. The uploaded object's transforms stay intact.
+  const scale = 2 / extent
+  const position = bounds.getCenter(new Vector3()).multiplyScalar(-scale).toArray()
+  return { position, scale, stats: { meshCount, vertexCount } }
+}
+
+export function setWireframe(object, enabled) {
+  object.traverse(child => {
+    if (!child.isMesh) return
+    const materials = Array.isArray(child.material) ? child.material : [child.material]
+    for (const material of materials) {
+      if (material) material.wireframe = enabled
+    }
+  })
+}

@@ -1,24 +1,18 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
+import { createUpload } from "./modelUpload"
 
 function UploadArea({ onFileSelect }) {
   const inputRef = useRef()
 
+  const [error, setError] = useState("")
+
   const handleFile = (file) => {
     if (!file) return
-
-    const extension = file.name.split(".").pop().toLowerCase()
-
-    if (extension === "gltf") {
-      alert("Please upload .glb format instead of .gltf (single file required)")
-      return
+    try {
+      onFileSelect(createUpload(file))
+    } catch (err) {
+      setError(err.message)
     }
-
-    if (file.size > 30 * 1024 * 1024) {
-      alert("File too large. Please upload under 30MB.")
-      return
-    }
-
-    onFileSelect(file)
   }
 
   const handleDrop = (e) => {
@@ -43,8 +37,12 @@ function UploadArea({ onFileSelect }) {
         ref={inputRef}
         hidden
         accept=".glb,.obj"
-        onChange={(e) => handleFile(e.target.files[0])}
+        onChange={(e) => {
+          handleFile(e.target.files[0])
+          e.target.value = ""
+        }}
       />
+      {error && <p role="alert">{error}</p>}
       <h2>Drag & Drop Your 3D Model</h2>
       <p>Supported formats: GLB, OBJ</p>
     </div>

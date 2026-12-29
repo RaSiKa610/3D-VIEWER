@@ -8,8 +8,8 @@ import {
   useAnimations,
 } from "@react-three/drei"
 import { OBJLoader } from "three-stdlib"
-import { Suspense, useEffect, useState, useRef } from "react"
-import * as THREE from "three"
+import { Component, Suspense, useEffect, useState, useRef, useMemo } from "react"
+import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
 
 /* ---------------- LOADER ---------------- */
 
@@ -25,78 +25,53 @@ function Loader() {
   )
 }
 
-/* ---------------- NORMALIZE MODEL ---------------- */
+class LoadBoundary extends Component {
+  state = { failed: false }
 
-function normalizeModel(object, onStats, wireframe) {
-  const box = new THREE.Box3().setFromObject(object)
-  const center = box.getCenter(new THREE.Vector3())
-  const size = box.getSize(new THREE.Vector3())
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
 
-  const maxAxis = Math.max(size.x, size.y, size.z)
-  object.scale.setScalar(2 / maxAxis)
-
-  box.setFromObject(object)
-  box.getCenter(center)
-  object.position.sub(center)
-
-  let meshCount = 0
-  let vertexCount = 0
-
-  object.traverse((child) => {
-    if (child.isMesh) {
-      meshCount++
-      vertexCount += child.geometry.attributes.position.count
-
-      if (child.material) {
-        child.material.wireframe = wireframe
-      }
-    }
-  })
-
-  onStats({ meshCount, vertexCount })
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
 }
 
-/* ---------------- GLTF MODEL ---------------- */
+function FittedModel({ object, wireframe, onStats, onSelect }) {
+  const { position, scale, stats } = useMemo(() => measureModel(object), [object])
+  useEffect(() => { onStats(stats) }, [onStats, stats])
+  useEffect(() => { applyWireframe(object, wireframe) }, [object, wireframe])
 
-function GLTFModel({ url, onStats, wireframe, onAnimationReady }) {
-  const group = useRef()
+  return (
+    <group position={position} scale={scale}>
+      <primitive object={object} onClick={event => {
+        event.stopPropagation()
+        onSelect(event.object)
+      }} />
+    </group>
+  )
+}
+
+function GLTFModel({ url, onAnimationReady, ...props }) {
   const { scene, animations } = useGLTF(url)
-  const { actions } = useAnimations(animations, group)
-
+  const { actions } = useAnimations(animations, scene)
   useEffect(() => {
-    if (!scene) return
-
-    normalizeModel(scene, onStats, wireframe)
-
-    if (animations.length > 0) {
-      const first = Object.keys(actions)[0]
-      const action = actions[first]
-      action.play()
-      onAnimationReady(action)
-    } else {
-      onAnimationReady(null)
-    }
-  }, [scene, animations, actions, wireframe, onStats, onAnimationReady])
-
-  return <primitive ref={group} object={scene} />
+    const action = animations.length ? actions[animations[0].name] : null
+    action?.play()
+    onAnimationReady(action)
+    return () => { action?.stop() }
+  }, [animations, actions, onAnimationReady])
+  return <FittedModel object={scene} {...props} />
 }
 
-/* ---------------- OBJ MODEL ---------------- */
-
-function OBJModel({ url, onStats, wireframe }) {
+function OBJModel({ url, ...props }) {
   const object = useLoader(OBJLoader, url)
-
-  useEffect(() => {
-    if (!object) return
-    normalizeModel(object, onStats, wireframe)
-  }, [object, onStats, wireframe])
-
-  return <primitive object={object} />
+  return <FittedModel object={object} {...props} />
 }
 
 /* ---------------- VIEWER ---------------- */
 
-function Viewer({ fileUrl, fileName, onReset }) {
+function Viewer({ upload, onReset }) {
   const [stats, setStats] = useState(null)
   const [wireframe, setWireframe] = useState(false)
   const [animation, setAnimation] = useState(null)
@@ -106,10 +81,10 @@ function Viewer({ fileUrl, fileName, onReset }) {
   const [selectedMesh, setSelectedMesh] = useState(null)
 
   const controlsRef = useRef()
-  const extension = fileUrl.split(".").pop().toLowerCase()
+  const canvasRef = useRef(null)
 
   const takeScreenshot = () => {
-    const canvas = document.querySelector("canvas")
+    const canvas = canvasRef.current
     if (!canvas) return
     const link = document.createElement("a")
     link.download = "screenshot.png"
@@ -149,7 +124,7 @@ function Viewer({ fileUrl, fileName, onReset }) {
 
         <div className="sidebar-header">
           <h3>3D Viewer</h3>
-          <span>{fileName}</span>
+          <span>{upload.name}</span>
         </div>
 
         <div className="tool-group">
@@ -215,24 +190,43 @@ function Viewer({ fileUrl, fileName, onReset }) {
         <Canvas
           camera={{ position: [3, 3, 5], fov: 60 }}
           gl={{ preserveDrawingBuffer: true }}
-          onPointerDown={(e) => handleSelect(e.object)}
+          ref={canvasRef}
         >
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={2} />
-          <Environment preset={environment} />
+          <LoadBoundary key={environment} fallback={null}>
+            <Suspense fallback={null}>
+              <Environment preset={environment} />
+            </Suspense>
+          </LoadBoundary>
 
-          <Suspense fallback={<Loader />}>
-            {extension === "obj" ? (
-              <OBJModel url={fileUrl} onStats={setStats} wireframe={wireframe} />
-            ) : (
-              <GLTFModel
-                url={fileUrl}
-                onStats={setStats}
-                wireframe={wireframe}
-                onAnimationReady={setAnimation}
-              />
-            )}
-          </Suspense>
+          <LoadBoundary fallback={
+            <Html center>
+              <div role="alert" style={{ width: 260, textAlign: "center" }}>
+                <p>Could not load {upload.name}. Choose a valid OBJ or GLB with mesh geometry.</p>
+                <button className="primary-btn" onClick={onReset}>Choose another file</button>
+              </div>
+            </Html>
+          }>
+            <Suspense fallback={<Loader />}>
+              {upload.format === "obj" ? (
+                <OBJModel
+                  url={upload.url}
+                  onStats={setStats}
+                  wireframe={wireframe}
+                  onSelect={handleSelect}
+                />
+              ) : (
+                <GLTFModel
+                  url={upload.url}
+                  onStats={setStats}
+                  wireframe={wireframe}
+                  onSelect={handleSelect}
+                  onAnimationReady={setAnimation}
+                />
+              )}
+            </Suspense>
+          </LoadBoundary>
 
           <OrbitControls
             ref={controlsRef}

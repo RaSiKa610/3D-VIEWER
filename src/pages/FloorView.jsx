@@ -8,10 +8,11 @@ function FloorView() {
 
   return (
     <div
+      className="floor-result"
       style={{
         display: "flex",
-        height: "100vh",
-        width: "100vw",
+        height: "calc(100dvh - 70px)",
+        width: "100%",
         background: "#0d0d0d",
         color: "#e0e0e0",
         overflow: "hidden",
@@ -19,9 +20,8 @@ function FloorView() {
     >
       {/* ── Left Panel: Processing Info ── */}
       <div
+        className="floor-details"
         style={{
-          width: "360px",
-          minWidth: "300px",
           display: "flex",
           flexDirection: "column",
           gap: "16px",

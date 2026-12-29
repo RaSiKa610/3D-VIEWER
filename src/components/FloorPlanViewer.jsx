@@ -22,19 +22,18 @@ function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
     // ── Scene ─────────────────────────────────────────────────────────────────
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x111111)
-    scene.fog = new THREE.Fog(0x111111, 800, 2000)
 
     // ── Camera ────────────────────────────────────────────────────────────────
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 5000)
-    const fitCamera = () => {
+    const fitDistance = () => {
       const radius = Math.hypot(plan.width, plan.depth, WALL_HEIGHT) / 2
       const halfAngle = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1))
-      const distance = radius * 1.08 / Math.sin(halfAngle)
-      camera.position.set(0.3, 1.2, 0.3).setLength(distance)
-      camera.position.add(new THREE.Vector3(centerX, WALL_HEIGHT / 2, centerZ))
-      camera.lookAt(centerX, WALL_HEIGHT / 2, centerZ)
+      return radius * 1.08 / Math.sin(halfAngle)
     }
-    fitCamera()
+    let homeDistance = fitDistance()
+    camera.position.set(0.3, 1.2, 0.3).setLength(homeDistance)
+    camera.position.add(new THREE.Vector3(centerX, WALL_HEIGHT / 2, centerZ))
+    camera.lookAt(centerX, WALL_HEIGHT / 2, centerZ)
 
     // ── Renderer ──────────────────────────────────────────────────────────────
     const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -49,7 +48,9 @@ function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
     controls.enableDamping = true
     controls.dampingFactor = 0.06
     controls.minDistance = 50
-    controls.maxDistance = 2000
+    controls.maxDistance = Math.max(2000, homeDistance * 1.5)
+    camera.far = controls.maxDistance + 1000
+    camera.updateProjectionMatrix()
     controls.update()
 
     // ── Lighting ──────────────────────────────────────────────────────────────
@@ -110,11 +111,18 @@ function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
     const onResize = () => {
       const w = el.clientWidth
       const h = el.clientHeight
+      if (!w || !h) return
+      const zoomRatio = camera.position.distanceTo(controls.target) / homeDistance
       camera.aspect = w / h
+      homeDistance = fitDistance()
+      controls.maxDistance = Math.max(2000, homeDistance * 1.5)
+      camera.far = controls.maxDistance + 1000
+      camera.position.sub(controls.target).setLength(homeDistance * zoomRatio).add(controls.target)
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
     }
-    window.addEventListener("resize", onResize)
+    const resize = new ResizeObserver(onResize)
+    resize.observe(el)
 
     // ── Render loop ───────────────────────────────────────────────────────────
     let animId
@@ -128,7 +136,7 @@ function FloorPlanViewer({ walls = [], imageWidth, imageHeight }) {
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
       cancelAnimationFrame(animId)
-      window.removeEventListener("resize", onResize)
+      resize.disconnect()
       controls.dispose()
       meshes.dispose()
       wallGeo.dispose()

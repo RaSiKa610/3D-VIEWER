@@ -255,6 +255,25 @@ body::before {
   font-size: 16px;
 }
 
+.floor-details {
+  width: 360px;
+  min-width: 300px;
+}
+
+/* Keep the 3D canvas usable when the details panel would take the whole width. */
+@media (max-width: 760px) {
+  .floor-result {
+    flex-direction: column-reverse;
+  }
+
+  .floor-details {
+    flex: 0 0 32%;
+    min-height: 0;
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
+
 /* ================= VIEWER LAYOUT ================= */
 
 .viewer-layout {

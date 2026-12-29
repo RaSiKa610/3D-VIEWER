@@ -11,11 +11,12 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 ### 1. Interactive 3D Model Inspector (`/viewer`)
 * **Multi-Format Support**: Open one `.obj` mesh up to 256 MiB or a self-contained `.glb` file up to 30 MiB. OBJ files above 30 MiB load in a background worker as a single indexed mesh with generated smooth normals. That path preserves geometry and omits groups, material slots, vertex colors and UVs. OBJ material libraries and external textures are not imported. For textured models, export as GLB.
 * **Auto-Normalization**: Automatically scales, centers, and offsets complex models for immediate canvas alignment.
-* **Granular Mesh Inspection**: Click on any individual mesh element within the 3D model to view detailed polycounts, vertex counts, and mesh-specific identifiers. Selected meshes glow with a custom emissive highlight.
+* **Mesh inspection**: Click a part to highlight it and see its name, vertex count and triangle count. Counts use the loaded geometry, so an OBJ can have duplicate vertices. Click the same part, click empty space or press Escape to clear the selection. Large OBJ scans load as one selectable mesh.
 * **Premium Presentation Controls**:
   * **Rendering Modes**: Toggle between photorealistic solid meshes and high-fidelity wireframe blueprints.
   * **Environments**: Instantly swap lighting configurations (City, Sunset, Night, Dawn, Warehouse, Studio) utilizing Three.js HDR reflections.
-  * **Camera Options**: Lock, reset camera position, or enable automatic orbital rotation.
+  * **Camera**: Drag to orbit, right-drag to pan and scroll to zoom. Focus Selected centers the camera on a part. Reset Camera frames the whole model and stops rotation. Lock Camera freezes the view while keeping mesh selection available.
+  * **Animation**: Animated GLBs play their first clip. Pause holds the current pose and Play resumes it.
 * **High-Res Export**: Capture and download high-resolution screenshots (`PNG`) of the canvas directly from the browser.
 
 ### 2. 2D-to-3D Floor Plan Extractor (`/floor-upload`)
@@ -123,6 +124,10 @@ python -m pip install -r backend/requirements.txt
 5. Open your browser to `http://localhost:5173` (or the port specified in terminal).
 
 ---
+
+## Viewer checks
+
+Run `npm test` from the root for model loading, material isolation, selection, camera movement and animation playback.
 
 ## Floor plan checks
 

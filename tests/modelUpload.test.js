@@ -21,7 +21,10 @@ test("chooses OBJ from the original name even with an opaque URL", async t => {
   assert.equal(upload.name, "demo.panel.OBJ")
   assert.ok(upload.url.startsWith("blob:"))
   const object = new OBJLoader().parse(await (await fetch(upload.url)).text())
-  assert.deepEqual(measureModel(object).stats, { meshCount: 1, vertexCount: 6 })
+  const { stats } = measureModel(object)
+  assert.equal(stats.meshCount, 1)
+  assert.equal(stats.vertexCount, 6)
+  assert.equal(stats.triangleCount, 2)
 })
 
 test("keeps GLB on the GLTF path", t => {

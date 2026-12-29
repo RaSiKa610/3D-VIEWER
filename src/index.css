@@ -266,6 +266,8 @@ body::before {
 
 .sidebar {
   width: 240px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 20px;
   background: linear-gradient(
     180deg,
@@ -330,7 +332,12 @@ body::before {
   backdrop-filter: blur(10px);
 }
 
-.sidebar button:hover,
+.sidebar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sidebar button:enabled:hover,
 .sidebar select:hover {
   transform: translateY(-3px);
   border: 1px solid rgba(124, 58, 237, 0.6);
@@ -367,7 +374,7 @@ body::before {
   transition: all 0.25s ease;
 }
 
-.tool-group button:hover,
+.tool-group button:enabled:hover,
 .tool-group select:hover {
   background: linear-gradient(
     135deg,
@@ -410,6 +417,10 @@ body::before {
 
 .stats-panel {
   position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  max-width: min(285px, 75%);
+  overflow-wrap: anywhere;
   top: 20px;
   right: 20px;
   backdrop-filter: blur(10px);

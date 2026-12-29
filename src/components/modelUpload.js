@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from "three"
+import { meshDetails } from "./viewerControls.js"
 
 // Object URLs are opaque. Keep the original format alongside the URL.
 export function createUpload(file) {
@@ -19,10 +20,15 @@ export function createUpload(file) {
 export function measureModel(object) {
   let meshCount = 0
   let vertexCount = 0
+  let triangleCount = 0
+  const labels = new Map()
   object.traverse(child => {
     if (!child.isMesh) return
     meshCount++
-    vertexCount += child.geometry.attributes.position?.count ?? 0
+    const { vertices, triangles } = meshDetails(child)
+    vertexCount += vertices
+    triangleCount += triangles
+    labels.set(child, child.name.trim() || `Mesh ${meshCount}`)
   })
   if (!vertexCount) throw new Error("No mesh geometry found.")
 
@@ -34,7 +40,8 @@ export function measureModel(object) {
   // Apply the fit to a parent group. The uploaded object's transforms stay intact.
   const scale = 2 / extent
   const position = bounds.getCenter(new Vector3()).multiplyScalar(-scale).toArray()
-  return { position, scale, stats: { meshCount, vertexCount } }
+  const radius = size.length() * scale / 2
+  return { position, scale, labels, stats: { meshCount, vertexCount, triangleCount, radius } }
 }
 
 export function setWireframe(object, enabled) {

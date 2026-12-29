@@ -9,8 +9,9 @@ import {
 } from "@react-three/drei"
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
 import { OBJLoader } from "three-stdlib"
-import { Component, Suspense, useEffect, useState, useRef, useMemo } from "react"
+import { Component, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
+import { focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
 
 /* ---------------- LOADER ---------------- */
 
@@ -38,34 +39,43 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect }) {
-  const { position, scale, stats } = useMemo(() => measureModel(object), [object])
+function FittedModel({ object, wireframe, onStats, onSelect, selected }) {
+  const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyWireframe(object, wireframe)
+    const restore = selected ? highlightMesh(selected.mesh) : undefined
     invalidate()
-  }, [object, wireframe, invalidate])
+    return restore
+  }, [object, wireframe, selected, invalidate])
 
   return (
     <group position={position} scale={scale}>
       <primitive object={object} onClick={event => {
+        if (!isMeshClick(event)) return
         event.stopPropagation()
-        onSelect(event.object)
+        const mesh = event.object
+        onSelect(current => current?.mesh === mesh ? null : {
+          mesh, name: labels.get(mesh), ...meshDetails(mesh),
+        })
       }} />
     </group>
   )
 }
 
-function GLTFModel({ url, onAnimationReady, ...props }) {
+function GLTFModel({ url, onAnimationReady, playing, ...props }) {
   const { scene, animations } = useGLTF(url)
   const { actions } = useAnimations(animations, scene)
+  const action = animations.length ? actions[animations[0].name] : null
   useEffect(() => {
-    const action = animations.length ? actions[animations[0].name] : null
     action?.play()
-    onAnimationReady(action)
+    onAnimationReady(Boolean(action))
     return () => { action?.stop() }
-  }, [animations, actions, onAnimationReady])
+  }, [action, onAnimationReady])
+  useEffect(() => {
+    if (action) setPlayback(action, playing)
+  }, [action, playing])
   return <FittedModel object={scene} {...props} />
 }
 
@@ -101,11 +111,12 @@ function OBJModel({ url, ...props }) {
 function Viewer({ upload, onReset }) {
   const [stats, setStats] = useState(null)
   const [wireframe, setWireframe] = useState(false)
-  const [animation, setAnimation] = useState(null)
+  const [hasAnimation, setHasAnimation] = useState(false)
   const [isPlaying, setIsPlaying] = useState(true)
   const [autoRotate, setAutoRotate] = useState(false)
   const [environment, setEnvironment] = useState("city")
-  const [selectedMesh, setSelectedMesh] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [locked, setLocked] = useState(false)
 
   const controlsRef = useRef()
   const canvasRef = useRef(null)
@@ -119,29 +130,34 @@ function Viewer({ upload, onReset }) {
     link.click()
   }
 
-  const toggleAnimation = () => {
-    if (!animation) return
-    isPlaying ? animation.stop() : animation.play()
-    setIsPlaying(!isPlaying)
-  }
+  useEffect(() => {
+    if (!selected) return
+    function handleKey(event) {
+      if (event.key === "Escape") setSelected(null)
+    }
+    window.addEventListener("keydown", handleKey)
+    return () => window.removeEventListener("keydown", handleKey)
+  }, [selected])
 
   const resetCamera = () => {
-    controlsRef.current?.reset()
+    const controls = controlsRef.current
+    if (!controls || !stats) return
+    setAutoRotate(false)
+    resetView(controls, stats.radius)
   }
 
-  const handleSelect = (mesh) => {
-    if (!mesh.isMesh) return
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls || !stats) return
+    resetView(controls, stats.radius)
+  }, [stats])
 
-    if (selectedMesh?.material?.emissive) {
-      selectedMesh.material.emissive.set(0x000000)
-    }
-
-    if (mesh.material?.emissive) {
-      mesh.material.emissive.set(0x4444ff)
-    }
-
-    setSelectedMesh(mesh)
+  const stopRotation = () => {
+    setAutoRotate(false)
+    if (controlsRef.current) stopOrbit(controlsRef.current)
   }
+
+  const modelProps = { onStats: setStats, wireframe, onSelect: setSelected, selected }
 
   return (
     <div className="viewer-layout">
@@ -156,11 +172,12 @@ function Viewer({ upload, onReset }) {
 
         <div className="tool-group">
           <h4>Display</h4>
-          <button onClick={() => setWireframe(!wireframe)}>
+          <button aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>
             {wireframe ? "Normal" : "Wireframe"}
           </button>
 
           <select
+            aria-label="Lighting environment"
             value={environment}
             onChange={(e) => setEnvironment(e.target.value)}
           >
@@ -175,16 +192,29 @@ function Viewer({ upload, onReset }) {
 
         <div className="tool-group">
           <h4>Camera</h4>
-          <button onClick={resetCamera}>Reset Camera</button>
-          <button onClick={() => setAutoRotate(!autoRotate)}>
+          <button disabled={!stats || locked} onClick={resetCamera}>Reset Camera</button>
+          <button disabled={!stats || locked} aria-pressed={autoRotate}
+            onClick={() => autoRotate ? stopRotation() : setAutoRotate(true)}>
             {autoRotate ? "Stop Rotate" : "Auto Rotate"}
           </button>
+          <button disabled={!stats} aria-pressed={locked} onClick={() => {
+            if (!locked) stopRotation()
+            setLocked(!locked)
+          }}>
+            {locked ? "Unlock Camera" : "Lock Camera"}
+          </button>
+          {selected && (
+            <button disabled={locked} onClick={() => {
+              setAutoRotate(false)
+              focusMesh(controlsRef.current, selected.mesh)
+            }}>Focus Selected</button>
+          )}
         </div>
 
-        {animation && (
+        {hasAnimation && (
           <div className="tool-group">
             <h4>Animation</h4>
-            <button onClick={toggleAnimation}>
+            <button onClick={() => setIsPlaying(value => !value)}>
               {isPlaying ? "Pause" : "Play"}
             </button>
           </div>
@@ -192,7 +222,7 @@ function Viewer({ upload, onReset }) {
 
         <div className="tool-group">
           <h4>Export</h4>
-          <button onClick={takeScreenshot}>Screenshot</button>
+          <button disabled={!stats} onClick={takeScreenshot}>Screenshot</button>
         </div>
 
         <div className="tool-group">
@@ -205,17 +235,25 @@ function Viewer({ upload, onReset }) {
       <div className="canvas-area">
 
         {stats && (
-          <div className="stats-panel">
+          <div className="stats-panel" aria-live="polite">
             <p>Meshes: {stats.meshCount}</p>
             <p>Vertices: {stats.vertexCount}</p>
-            {selectedMesh && (
-              <p>Selected: {selectedMesh.name || "Unnamed Mesh"}</p>
+            <p>Triangles: {stats.triangleCount}</p>
+            {selected && (
+              <>
+                <p><strong>Selected: {selected.name}</strong></p>
+                <p>{selected.vertices} vertices · {selected.triangles} triangles</p>
+                <p>Click again or press Esc to clear</p>
+              </>
             )}
           </div>
         )}
 
         <Canvas
-          camera={{ position: upload.geometry ? [0, 0, 2.6] : [3, 3, 5], fov: 60 }}
+          camera={{ position: upload.geometry ? [0, 0, 2.6] : [3, 3, 5], fov: 60, near: 0.01 }}
+          onPointerMissed={event => {
+            if (event.type === "click") setSelected(null)
+          }}
           dpr={upload.geometry ? 1 : undefined}
           frameloop={upload.geometry && !autoRotate ? "demand" : "always"}
           gl={{ preserveDrawingBuffer: true }}
@@ -239,26 +277,15 @@ function Viewer({ upload, onReset }) {
           }>
             <Suspense fallback={<Loader />}>
               {upload.geometry ? (
-                <IndexedModel
-                  geometry={upload.geometry}
-                  onStats={setStats}
-                  wireframe={wireframe}
-                  onSelect={handleSelect}
-                />
+                <IndexedModel geometry={upload.geometry} {...modelProps} />
               ) : upload.format === "obj" ? (
-                <OBJModel
-                  url={upload.url}
-                  onStats={setStats}
-                  wireframe={wireframe}
-                  onSelect={handleSelect}
-                />
+                <OBJModel url={upload.url} {...modelProps} />
               ) : (
                 <GLTFModel
                   url={upload.url}
-                  onStats={setStats}
-                  wireframe={wireframe}
-                  onSelect={handleSelect}
-                  onAnimationReady={setAnimation}
+                  {...modelProps}
+                  playing={isPlaying}
+                  onAnimationReady={setHasAnimation}
                 />
               )}
             </Suspense>
@@ -266,6 +293,9 @@ function Viewer({ upload, onReset }) {
 
           <OrbitControls
             ref={controlsRef}
+            enabled={!locked}
+            minDistance={0.02}
+            maxDistance={100}
             enableDamping
             autoRotate={autoRotate}
             autoRotateSpeed={2}

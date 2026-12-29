@@ -20,7 +20,7 @@ function App() {
     <div className="app-container">
       <Navbar />
 
-      <div className="content">
+      <main className="content">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/viewer" element={<ViewerPage />} />
@@ -32,7 +32,7 @@ function App() {
             <Route path="/floor-view" element={<FloorView />} />
           </Route>
         </Routes>
-      </div>
+      </main>
     </div>
   )
 }

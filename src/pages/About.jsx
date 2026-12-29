@@ -1,37 +1,17 @@
-import { motion as Motion } from "framer-motion"
-import NeuralBackground from "../components/NeuralBackground"
+import { Link } from "react-router-dom"
+import { ArrowUpRight } from "lucide-react"
 
-function About() {
+export default function About() {
   return (
-    <>
-      <NeuralBackground />
-      <Motion.div
-        className="glass-page"
-        initial={{ opacity: 0, y: 60 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8 }}
-    >
-      <h2>About 3D Viewer Pro</h2>
-
-      <p>
-        3D Viewer Pro is a modern WebGL-based platform built
-        using React and Three.js. It enables real-time rendering,
-        animation playback, inspection and interaction with 3D models.
-      </p>
-
-      <p>
-        Designed with performance and user experience in mind,
-        it supports GLB and OBJ formats with smooth controls,
-        auto-scaling, environment lighting and animation handling.
-      </p>
-
-      <p>
-        This project demonstrates advanced front-end engineering,
-        real-time graphics handling and modern SaaS UI design.
-      </p>
-    </Motion.div>
-    </>
+    <article className="info">
+      <p className="eyebrow">About 3D Viewer Pro</p>
+      <h1>Two ways to explore in 3D.</h1>
+      <h2>Inspect a model</h2>
+      <p>Open a GLB or OBJ file in your browser. Drag to orbit, scroll to zoom, or click a part to inspect it. Your model stays on this device.</p>
+      <Link to="/viewer">Open model viewer <ArrowUpRight/></Link>
+      <h2>Build a floor plan</h2>
+      <p>Upload a clear top-down drawing to detect walls. The server processes it in memory. Check the overlay for missed details. Wall heights are estimated and the layout uses relative dimensions.</p>
+      <Link to="/floor-upload">Try a floor plan <ArrowUpRight/></Link>
+    </article>
   )
 }
-
-export default About

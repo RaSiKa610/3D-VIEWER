@@ -5,34 +5,42 @@ import { OBJLoader } from "three-stdlib"
 import UploadArea from "../components/UploadArea"
 import LargeObjUpload from "../components/LargeObjUpload"
 import Viewer from "../components/Viewer"
-import NeuralBackground from "../components/NeuralBackground"
+import { useSearchParams } from "react-router-dom"
 import WebGLGuard from "../components/WebGLGuard"
 
 function ViewerPage() {
-  const [upload, setUpload] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const [file, setFile] = useState(null)
+  const finish = params.get("finish")
+  const upload = file || (params.get("sample") === "studio" ? {
+    name: "Studio headphones",
+    sample: /^([0-9a-f]{6})$/i.test(finish) ? "#" + finish : "#ff681c",
+  } : null)
+
+  function reset() {
+    setFile(null)
+    if (params.has("sample")) setParams({}, { replace: true })
+  }
 
   useEffect(() => {
-    if (!upload?.url) return
+    if (!file?.url) return
     return () => {
-      if (upload.format === "obj") useLoader.clear(OBJLoader, upload.url)
-      else useGLTF.clear(upload.url)
-      URL.revokeObjectURL(upload.url)
+      if (file.format === "obj") useLoader.clear(OBJLoader, file.url)
+      else useGLTF.clear(file.url)
+      URL.revokeObjectURL(file.url)
     }
-  }, [upload])
+  }, [file])
 
   const ModelViewer = upload?.file ? LargeObjUpload : Viewer
 
   return (
-    <>
-      <NeuralBackground />
-      <WebGLGuard onReset={upload ? () => setUpload(null) : undefined}>
-        {upload ? (
-          <ModelViewer upload={upload} onReset={() => setUpload(null)} />
-        ) : (
-          <UploadArea onFileSelect={setUpload} />
-        )}
-      </WebGLGuard>
-    </>
+    <WebGLGuard onReset={upload ? reset : undefined}>
+      {upload ? (
+        <ModelViewer upload={upload} onReset={reset} />
+      ) : (
+        <UploadArea onFileSelect={setFile} />
+      )}
+    </WebGLGuard>
   )
 }
 

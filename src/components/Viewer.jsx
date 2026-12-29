@@ -9,6 +9,9 @@ import {
 } from "@react-three/drei"
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
 import { OBJLoader } from "three-stdlib"
+import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X } from "lucide-react"
+import { headphones, disposeHeadphones } from "./headphones"
+import StudioLight from "./StudioLight"
 import { Component, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
 import { focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
@@ -106,6 +109,12 @@ function OBJModel({ url, ...props }) {
   return <FittedModel object={object} {...props} />
 }
 
+function Sample({ finish, ...props }) {
+  const object = useMemo(() => headphones(finish), [finish])
+  useEffect(() => () => disposeHeadphones(object), [object])
+  return <FittedModel object={object} {...props} />
+}
+
 /* ---------------- VIEWER ---------------- */
 
 function Viewer({ upload, onReset }) {
@@ -114,7 +123,7 @@ function Viewer({ upload, onReset }) {
   const [hasAnimation, setHasAnimation] = useState(false)
   const [isPlaying, setIsPlaying] = useState(true)
   const [autoRotate, setAutoRotate] = useState(false)
-  const [environment, setEnvironment] = useState("city")
+  const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
   const [locked, setLocked] = useState(false)
 
@@ -162,89 +171,74 @@ function Viewer({ upload, onReset }) {
   return (
     <div className="viewer-layout">
 
-      {/* SIDEBAR */}
-      <div className="sidebar">
-
+      <aside className="sidebar" aria-label="Model controls">
         <div className="sidebar-header">
-          <h3>3D Viewer</h3>
-          <span>{upload.name}</span>
+          <Box size={23}/>
+          <h1>{upload.name}</h1>
         </div>
-
         <div className="tool-group">
-          <h4>Display</h4>
-          <button aria-pressed={wireframe} onClick={() => setWireframe(!wireframe)}>
-            {wireframe ? "Normal" : "Wireframe"}
-          </button>
-
-          <select
-            aria-label="Lighting environment"
-            value={environment}
-            onChange={(e) => setEnvironment(e.target.value)}
-          >
-            <option value="city">City</option>
-            <option value="sunset">Sunset</option>
-            <option value="night">Night</option>
-            <option value="dawn">Dawn</option>
-            <option value="warehouse">Warehouse</option>
-            <option value="studio">Studio</option>
-          </select>
+          <h2>Display</h2>
+          <div className="toggle-row">
+            <button aria-pressed={!wireframe} onClick={() => setWireframe(false)}><Box/>Solid</button>
+            <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
+          </div>
+          <label className="light-select">
+            Lighting
+            <select value={environment} onChange={e => setEnvironment(e.target.value)}>
+              <option value="local">Softbox</option>
+              {["city", "sunset", "night", "dawn", "warehouse", "studio"].map(name => (
+                <option key={name} value={name}>{name[0].toUpperCase() + name.slice(1)}</option>
+              ))}
+            </select>
+          </label>
         </div>
-
         <div className="tool-group">
-          <h4>Camera</h4>
-          <button disabled={!stats || locked} onClick={resetCamera}>Reset Camera</button>
+          <h2>Camera</h2>
+          <button disabled={!stats || locked} onClick={resetCamera}><RotateCcw/>Reset camera</button>
           <button disabled={!stats || locked} aria-pressed={autoRotate}
             onClick={() => autoRotate ? stopRotation() : setAutoRotate(true)}>
-            {autoRotate ? "Stop Rotate" : "Auto Rotate"}
+            <Orbit/>{autoRotate ? "Stop rotation" : "Auto rotate"}
           </button>
           <button disabled={!stats} aria-pressed={locked} onClick={() => {
             if (!locked) stopRotation()
             setLocked(!locked)
           }}>
-            {locked ? "Unlock Camera" : "Lock Camera"}
+            {locked ? <Unlock/> : <Lock/>}{locked ? "Unlock camera" : "Lock camera"}
           </button>
           {selected && (
             <button disabled={locked} onClick={() => {
               setAutoRotate(false)
               focusMesh(controlsRef.current, selected.mesh)
-            }}>Focus Selected</button>
+            }}><Focus/>Focus selected</button>
           )}
         </div>
-
         {hasAnimation && (
           <div className="tool-group">
-            <h4>Animation</h4>
+            <h2>Animation</h2>
             <button onClick={() => setIsPlaying(value => !value)}>
-              {isPlaying ? "Pause" : "Play"}
+              {isPlaying ? <Pause/> : <Play/>}{isPlaying ? "Pause" : "Play"}
             </button>
           </div>
         )}
-
-        <div className="tool-group">
-          <h4>Export</h4>
-          <button disabled={!stats} onClick={takeScreenshot}>Screenshot</button>
+        <div className="tool-group actions">
+          <button disabled={!stats} onClick={takeScreenshot}><Camera/>Screenshot</button>
+          <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>
+      </aside>
 
-        <div className="tool-group">
-          <button onClick={onReset}>Upload New</button>
-        </div>
-
-      </div>
-
-      {/* CANVAS AREA */}
       <div className="canvas-area">
-
         {stats && (
           <div className="stats-panel" aria-live="polite">
-            <p>Meshes: {stats.meshCount}</p>
-            <p>Vertices: {stats.vertexCount}</p>
-            <p>Triangles: {stats.triangleCount}</p>
+            <div className="model-stats">
+              <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
+              <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
+              <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
+            </div>
             {selected && (
-              <>
-                <p><strong>Selected: {selected.name}</strong></p>
-                <p>{selected.vertices} vertices · {selected.triangles} triangles</p>
-                <p>Click again or press Esc to clear</p>
-              </>
+              <div className="selection">
+                <span><strong>{selected.name}</strong> {selected.vertices.toLocaleString()} vertices · {selected.triangles.toLocaleString()} triangles</span>
+                <button aria-label="Clear selection" onClick={() => setSelected(null)}><X/></button>
+              </div>
             )}
           </div>
         )}
@@ -263,7 +257,7 @@ function Viewer({ upload, onReset }) {
           <directionalLight position={[5, 5, 5]} intensity={2} />
           <LoadBoundary key={environment} fallback={null}>
             <Suspense fallback={null}>
-              <Environment preset={environment} />
+              {environment === "local" ? <StudioLight/> : <Environment preset={environment} />}
             </Suspense>
           </LoadBoundary>
 
@@ -276,7 +270,9 @@ function Viewer({ upload, onReset }) {
             </Html>
           }>
             <Suspense fallback={<Loader />}>
-              {upload.geometry ? (
+              {upload.sample ? (
+                <Sample key={upload.sample} finish={upload.sample} {...modelProps}/>
+              ) : upload.geometry ? (
                 <IndexedModel geometry={upload.geometry} {...modelProps} />
               ) : upload.format === "obj" ? (
                 <OBJModel url={upload.url} {...modelProps} />

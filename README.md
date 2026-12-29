@@ -1,6 +1,6 @@
 # 3D Viewer Pro & Floor Plan Extractor 🚀
 
-An advanced, high-performance full-stack web application combining an **interactive 3D asset model inspector** with an **automated computer-vision pipeline** that converts 2D architectural blueprints into fully extruded 3D virtual environments in real time.
+Inspect OBJ and GLB models in your browser or turn a floor plan image into a 3D wall layout. Try the headphones on the home page without uploading a file. Drag to rotate, change the finish, toggle wireframe, or expand the sample to select individual parts in the viewer.
 
 Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Express**, and **Python (OpenCV & NumPy)**.
 
@@ -14,7 +14,7 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 * **Mesh inspection**: Click a part to highlight it and see its name, vertex count and triangle count. Counts use the loaded geometry, so an OBJ can have duplicate vertices. Click the same part, click empty space or press Escape to clear the selection. Large OBJ scans load as one selectable mesh.
 * **Premium Presentation Controls**:
   * **Rendering Modes**: Toggle between photorealistic solid meshes and high-fidelity wireframe blueprints.
-  * **Environments**: Instantly swap lighting configurations (City, Sunset, Night, Dawn, Warehouse, Studio) utilizing Three.js HDR reflections.
+  * **Lighting** defaults to a locally generated Softbox environment. The City, Sunset, Night, Dawn, Warehouse and Studio presets load HDR reflections over the network.
   * **Camera**: Drag to orbit, right-drag to pan and scroll to zoom. Focus Selected centers the camera on a part. Reset Camera frames the whole model and stops rotation. Lock Camera freezes the view while keeping mesh selection available.
   * **Animation**: Animated GLBs play their first clip. Pause holds the current pose and Play resumes it.
 * **High-Res Export**: Capture and download high-resolution screenshots (`PNG`) of the canvas directly from the browser.
@@ -48,7 +48,7 @@ The 3D view preserves the source aspect ratio and uses stroke widths for relativ
 ### Frontend (`/`)
 * **Core Framework**: React 19, Vite, React Router DOM v7
 * **3D Graphics Engine**: Three.js, `@react-three/fiber` (R3F), `@react-three/drei`, `three-stdlib`
-* **Interactions & Animations**: Framer Motion
+* The interface uses Lucide icons and locally bundled Manrope and Space Grotesk fonts.
 * **Linting**: ESLint, Globals
 
 ### Backend (`/backend`)
@@ -149,11 +149,12 @@ These tests exercise measured rooms, all sample blueprints, the upload-to-geomet
 │   ├── components/
 │   │   ├── FloorPlanViewer.jsx    # Custom vanilla Three.js floorplan renderer
 │   │   ├── Viewer.jsx             # React Three Fiber 3D asset model inspector
-│   │   ├── NeuralBackground.jsx   # Beautiful animated landing background
-│   │   └── TerminalLogs.jsx       # Extraction result summary
+│   │   ├── Demo.jsx               # Interactive sample and finish controls
+│   │   ├── headphones.js          # Selectable sample model geometry
+│   │   └── StudioLight.jsx        # Local reflection lighting
 │   │
 │   ├── pages/
-│   │   ├── Home.jsx               # Gorgeous premium landing page
+│   │   ├── Home.jsx               # Landing page with model and floor plan entry points
 │   │   ├── FloorPlanUpload.jsx    # Blueprint upload controls
 │   │   ├── FloorView.jsx          # Live viewport split layout
 │   │   └── ViewerPage.jsx         # GLTF/OBJ model uploader wrapper

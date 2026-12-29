@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
-import { motion as Motion } from "framer-motion"
+import { DraftingCompass, Upload, ScanLine, ShieldCheck, X } from "lucide-react"
 
 // Use this website's origin unless the API is deliberately hosted separately.
 const BACKEND = (import.meta.env.VITE_BACKEND_URL || "").trim().replace(/\/+$/, "")
@@ -12,14 +12,22 @@ function FloorPlanUpload() {
   const navigate = useNavigate()
   const { setPlan } = useOutletContext()
   const request = useRef(null)
+  const input = useRef(null)
+  const [dragging, setDragging] = useState(false)
+
+  function choose(image) {
+    if (!image || loading) return
+    setFile(null)
+    if (!/\.(png|jpe?g)$/i.test(image.name)) return setError("Choose a PNG or JPEG image.")
+    if (image.size > 15 * 1024 * 1024) return setError("Choose an image under 15 MiB.")
+    setError(null)
+    setFile(image)
+  }
 
   useEffect(() => () => request.current?.abort(), [])
 
   const handleUpload = async () => {
-    if (!file) {
-      alert("Please select a file")
-      return
-    }
+    if (!file || loading) return
 
     setLoading(true)
     setError(null)
@@ -62,90 +70,31 @@ function FloorPlanUpload() {
   }
 
   return (
-    <div className="upload-area" style={{ margin: "40px", cursor: "default" }}>
-      <Motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "24px",
-          padding: "40px",
-          width: "100%",
-          maxWidth: "480px",
-        }}
-      >
-        <h2 style={{ margin: 0 }}>Floor Plan 3D</h2>
-        <p style={{ margin: 0, color: "#94a3b8", fontSize: "15px", textAlign: "center" }}>
-          Upload a floor plan blueprint image and we'll generate an interactive 3D model.
-        </p>
-
-        <label
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "10px",
-            padding: "24px 32px",
-            border: "2px dashed rgba(124, 58, 237, 0.5)",
-            borderRadius: "14px",
-            cursor: "pointer",
-            width: "100%",
-            boxSizing: "border-box",
-            background: "rgba(255,255,255,0.03)",
-            transition: "border-color 0.2s",
-          }}
-        >
-          <span style={{ fontSize: "32px" }}>🏗️</span>
-          <span style={{ color: "#cbd5e1", fontSize: "14px" }}>
-            {file ? file.name : "Click to choose an image"}
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              setFile(e.target.files[0])
-              setError(null)
-            }}
-          />
-        </label>
-
-        {error && (
-          <p
-            style={{
-              margin: 0,
-              color: "#f87171",
-              fontSize: "13px",
-              textAlign: "center",
-              background: "rgba(248,113,113,0.1)",
-              padding: "10px 16px",
-              borderRadius: "8px",
-              border: "1px solid rgba(248,113,113,0.3)",
-            }}
-          >
-            ⚠️ {error}
-          </p>
-        )}
-
-        <button
-          onClick={handleUpload}
-          disabled={loading}
-          className="primary-btn"
-          style={{
-            width: "100%",
-            padding: "14px",
-            fontSize: "15px",
-            opacity: loading ? 0.7 : 1,
-            cursor: loading ? "not-allowed" : "pointer",
-          }}
-        >
-          {loading ? "Processing…" : "Generate 3D Model"}
+    <section className="import-page">
+      <p className="eyebrow">Floor plans</p>
+      <h1>Turn a plan into 3D</h1>
+      <input type="file" hidden accept="image/png,image/jpeg" ref={input}
+        onChange={event => { choose(event.target.files[0]); event.target.value = "" }}/>
+      <button disabled={loading} className={"dropzone" + (dragging ? " dragging" : "")}
+        onDragOver={event => { event.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }}
+        onClick={() => input.current.click()}>
+        <DraftingCompass className="drop-icon"/>
+        <strong>{file ? file.name : "Drop your blueprint here"}</strong>
+        <span>{file ? "Click to replace image" : "PNG or JPEG · Up to 15 MiB and 24 megapixels"}</span>
+        {!file && <span className="primary-btn"><Upload/>Choose image</span>}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {file && <div className="floor-actions">
+        <button className="primary-btn" onClick={handleUpload} disabled={loading}>
+          <ScanLine/>{loading ? "Detecting walls…" : "Generate 3D model"}
         </button>
-      </Motion.div>
-    </div>
+        <button className="icon-btn" aria-label="Remove image" disabled={loading}
+          onClick={() => { setFile(null); setError(null) }}><X/></button>
+      </div>}
+      <div className="import-note"><span><ShieldCheck/>Processed on the server without saving your image.</span></div>
+    </section>
   )
 }
 

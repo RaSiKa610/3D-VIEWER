@@ -1,12 +1,14 @@
 import { useRef, useState } from "react"
+import { Link } from "react-router-dom"
+import { Box, Upload, ArrowUpRight, ShieldCheck } from "lucide-react"
 import { createUpload } from "./modelUpload"
 
-function UploadArea({ onFileSelect }) {
+export default function UploadArea({ onFileSelect }) {
   const inputRef = useRef()
-
   const [error, setError] = useState("")
+  const [dragging, setDragging] = useState(false)
 
-  const handleFile = (file) => {
+  function choose(file) {
     if (!file) return
     try {
       onFileSelect(createUpload(file))
@@ -15,38 +17,27 @@ function UploadArea({ onFileSelect }) {
     }
   }
 
-  const handleDrop = (e) => {
-    e.preventDefault()
-    const file = e.dataTransfer.files[0]
-    handleFile(file)
-  }
-
-  const handleDragOver = (e) => {
-    e.preventDefault()
-  }
-
   return (
-    <div
-      className="upload-area"
-      onDrop={handleDrop}
-      onDragOver={handleDragOver}
-      onClick={() => inputRef.current.click()}
-    >
-      <input
-        type="file"
-        ref={inputRef}
-        hidden
-        accept=".glb,.obj"
-        onChange={(e) => {
-          handleFile(e.target.files[0])
-          e.target.value = ""
-        }}
-      />
-      <h2>Drag & Drop Your 3D Model</h2>
-      <p>OBJ up to 256 MiB · GLB up to 30 MiB</p>
-      {error && <p role="alert" style={{ color: "#fda4af" }}>{error}</p>}
-    </div>
+    <section className="import-page">
+      <p className="eyebrow">Model viewer</p>
+      <h1>Open a 3D model</h1>
+      <input type="file" ref={inputRef} hidden accept=".glb,.obj"
+        onChange={e => { choose(e.target.files[0]); e.target.value = "" }}/>
+      <button className={"dropzone" + (dragging ? " dragging" : "")}
+        onDragOver={event => { event.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }}
+        onClick={() => inputRef.current.click()}>
+        <Box className="drop-icon"/>
+        <strong>Drop your model here</strong>
+        <span>OBJ up to 256 MiB · GLB up to 30 MiB</span>
+        <span className="primary-btn"><Upload/>Choose file</span>
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <div className="import-note">
+        <span><ShieldCheck/>Your model stays on this device.</span>
+        <Link to="/viewer?sample=studio">Try a sample <ArrowUpRight/></Link>
+      </div>
+    </section>
   )
 }
-
-export default UploadArea

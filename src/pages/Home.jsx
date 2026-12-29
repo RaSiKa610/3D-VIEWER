@@ -1,55 +1,27 @@
-import { motion as Motion } from "framer-motion"
 import { Link } from "react-router-dom"
-import NeuralBackground from "../components/NeuralBackground"
+import { Upload, PanelsTopLeft, MousePointer2, Scan, Layers3 } from "lucide-react"
+import Demo from "../components/Demo"
 
-function Home() {
+export default function Home() {
   return (
-    <>
-    <NeuralBackground />
-    <Motion.div
-      className="hero"
-      initial={{ opacity: 0, y: 60 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.9, ease: "easeOut" }}
-    >
-      <Motion.h1
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.4 }}
-      >
-        Next-Gen 3D Model Platform
-      </Motion.h1>
-
-      <Motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.6 }}
-      >
-        Upload, inspect and interact with your 3D assets
-        in real-time directly in your browser.
-      </Motion.p>
-
-      <Motion.div
-        className="hero-buttons"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.9 }}
-      >
-        <Link to="/viewer" className="primary-btn">
-          Start Exploring
-        </Link>
-
-        <Link to="/floor-upload" className="primary-btn">
-          Floor Plan 3D
-        </Link>
-
-        <Link to="/about" className="secondary-btn">
-          Learn More
-        </Link>
-      </Motion.div>
-    </Motion.div>
-    </>
+    <div className="home">
+      <div className="hero">
+        <section className="intro">
+          <p className="eyebrow">Browser-based 3D tools</p>
+          <h1>See every<br/><em>angle.</em></h1>
+          <p className="lede">Inspect 3D models and turn floor plans into interactive spaces, right in your browser.</p>
+          <div className="hero-buttons">
+            <Link to="/viewer" className="primary-btn"><Upload/>Open model</Link>
+            <Link to="/floor-upload" className="secondary-btn"><PanelsTopLeft/>Floor plans</Link>
+          </div>
+        </section>
+        <Demo/>
+      </div>
+      <section className="features" aria-label="Features">
+        <div><MousePointer2/><div><h2>Inspect parts</h2><p>Select a mesh to see its geometry.</p></div></div>
+        <div><Layers3/><div><h2>View wireframes</h2><p>Switch between solid and wireframe.</p></div></div>
+        <div><Scan/><div><h2>Trace floor plans</h2><p>Turn a blueprint into 3D walls.</p></div></div>
+      </section>
+    </div>
   )
 }
-
-export default Home

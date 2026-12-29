@@ -41,7 +41,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
       return radius * 1.08 / Math.sin(halfAngle)
     }
     let homeDistance = fitDistance()
-    camera.position.set(0.3, 1.2, 0.3).setLength(homeDistance)
+    camera.position.set(0.55, 1, 0.85).setLength(homeDistance)
     camera.position.add(new THREE.Vector3(centerX, WALL_HEIGHT / 2, centerZ))
     camera.lookAt(centerX, WALL_HEIGHT / 2, centerZ)
 
@@ -64,16 +64,16 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
     controls.update()
 
     // ── Lighting ──────────────────────────────────────────────────────────────
-    const ambient = new THREE.AmbientLight(0xffffff, 0.5)
+    const ambient = new THREE.AmbientLight(0xffffff, 0.85)
     scene.add(ambient)
 
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2)
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2)
     sun.position.set(400, 600, 300)
     sun.castShadow = true
     scene.add(sun)
 
-    const fillLight = new THREE.PointLight(0x7c3aed, 0.6, 1200)
-    fillLight.position.set(centerX, 200, centerZ)
+    const fillLight = new THREE.DirectionalLight(0xffe1cd, 0.5)
+    fillLight.position.set(-2, 1, -1)
     scene.add(fillLight)
 
     // ── Grid / Floor ──────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
 
     const floorGeo = new THREE.PlaneGeometry(plan.width, plan.depth)
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1a2e,
+      color: 0x303337,
       roughness: 0.9,
       metalness: 0.1,
     })
@@ -95,10 +95,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
 
     // ── Wall material ─────────────────────────────────────────────────────────
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x7c3aed,
+      color: 0xff7942,
       roughness: 0.45,
-      metalness: 0.3,
-      emissive: 0x2a0a5e,
+      metalness: 0.05,
+      emissive: 0x993208,
       emissiveIntensity: 0.3,
     })
 

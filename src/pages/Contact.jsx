@@ -1,30 +1,13 @@
-import { motion as Motion } from "framer-motion"
-import NeuralBackground from "../components/NeuralBackground"
+import { Mail, MapPin } from "lucide-react"
 
-function Contact() {
+export default function Contact() {
   return (
-    <>
-    <NeuralBackground/>
-    <Motion.div
-      className="glass-page"
-      initial={{ opacity: 0, y: 60 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.8 }}
-    >
-      <h2>Contact Us</h2>
-
-      <p>
-        Have questions or suggestions? We'd love to hear from you.
-      </p>
-
-      <div style={{ marginTop: "30px", lineHeight: "1.8" }}>
-        <p><strong>Email:</strong> support@3dviewerpro.com</p>
-        <p><strong>Phone:</strong> +91 XXXXX XXXXX</p>
-        <p><strong>Location:</strong> India</p>
-      </div>
-    </Motion.div>
-    </>
+    <article className="info">
+      <p className="eyebrow">Contact</p>
+      <h1>Get in touch.</h1>
+      <p>Questions or suggestions about 3D Viewer Pro?</p>
+      <p className="detail-line"><Mail/> support@3dviewerpro.com</p>
+      <p className="detail-line"><MapPin/> India</p>
+    </article>
   )
 }
-
-export default Contact

@@ -22,6 +22,9 @@ import ComparisonScene from "./ComparisonScene"
 import AnnotationLayer from "./AnnotationLayer"
 import { screenshotCanvas, surfaceAnchor } from "./annotations"
 import PartTools from "./PartTools"
+import PartsPanel from "./PartsPanel"
+import { partVisible, revealPart, selectPart } from "./modelHierarchy"
+import { createHistory, historyShortcut, recordChange, stepHistory } from "./editHistory"
 import MaterialEditor from "./MaterialEditor"
 import { bindMaterials, emptyEdits } from "./materials"
 import { addPoint, measurementLabel, pickPoint } from "./measurements"
@@ -31,7 +34,7 @@ import { attachSection, sectionAxes, startSection, updateSection } from "./cross
 import StudioLight from "./StudioLight"
 import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { disposeUpload, viewerModel, setWireframe as applyWireframe } from "./modelUpload"
-import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, setPlayback, stopOrbit } from "./viewerControls"
+import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, setPlayback, stopOrbit } from "./viewerControls"
 import ViewerCamera from "./ViewerCamera"
 import ViewPresets from "./ViewPresets.jsx"
 import { cameraSnapshot, currentView } from "./viewPresets.js"
@@ -71,7 +74,7 @@ class LoadBoundary extends Component {
 function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, spread, axis,
   sampleOffset, section, parts, edits, pins, overlay, parser }) {
   const model = useMemo(() => viewerModel(object, parser), [object, parser])
-  const { position, scale, stats, labels } = model
+  const { position, scale, stats } = model
   useEffect(() => { onModel(model) }, [onModel, model])
   const invalidate = useThree(state => state.invalidate)
   useLayoutEffect(() => {
@@ -129,10 +132,14 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
 
   useLayoutEffect(() => {
     applyWireframe(object, wireframe)
+  }, [object, wireframe, targets])
+
+  // The selection tint is a clone. Refresh it when undo changes the base finish.
+  useLayoutEffect(() => {
     const restore = selected && !selected.editing ? highlightMesh(selected.mesh) : undefined
     invalidate()
     return restore
-  }, [object, wireframe, selected, plane, invalidate, targets])
+  }, [object, wireframe, selected, plane, invalidate, targets, values])
 
   return (
     <group ref={frame}>
@@ -146,12 +153,9 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
             return
           }
           const mesh = event.object
-          const original = bindings.current.originals.get(mesh) ?? mesh.material
-          const materials = Array.isArray(original) ? original : [original]
-          const slot = Array.isArray(original) ? event.face?.materialIndex ?? 0 : 0
-          onSelect(current => current?.mesh === mesh ? null : {
-            mesh, name: labels.get(mesh), ...meshDetails(mesh), materials, slot, editing: !!current?.editing,
-          })
+          if (!model.slots.has(mesh)) return
+          onSelect(current => current?.mesh === mesh ? null :
+            selectPart(model, mesh, event.face?.materialIndex, !!current?.editing))
         }} />
       </group>
     </group>
@@ -266,8 +270,8 @@ function Viewer({ upload, onReset }) {
   const [autoRotate, setAutoRotate] = useState(false)
   const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
-  const [edits, setEdits] = useState(emptyEdits)
-  const [parts, setParts] = useState({ hidden: [], isolated: null })
+  const [history, setHistory] = useState(createHistory)
+  const { edits, parts, labels } = history.current
   const filtered = !!parts.isolated || parts.hidden.length > 0
   const focusTarget = selected || parts.isolated
   const [locked, setLocked] = useState(false)
@@ -279,7 +283,6 @@ function Viewer({ upload, onReset }) {
   const expanded = spread !== null
   const [measure, setMeasure] = useState(null)
   const [annotating, setAnnotating] = useState(false)
-  const [labels, setLabels] = useState([])
   const [draft, setDraft] = useState(null)
   const [showLabels, setShowLabels] = useState(true)
   const nextLabel = useRef(1)
@@ -299,6 +302,47 @@ function Viewer({ upload, onReset }) {
 
   const controlsRef = useRef()
   const canvasRef = useRef(null)
+
+  function record(field, update, title, gesture) {
+    setHistory(current => recordChange(current, field, update, title, gesture))
+  }
+
+  function changeParts(next, title) {
+    if (selected && !partVisible(next, selected.mesh)) setSelected(null)
+    record("parts", next, title)
+  }
+
+  function pickPart(mesh) {
+    if (!partVisible(parts, mesh)) changeParts(revealPart(parts, mesh), "show part")
+    setSelected(selectPart(model, mesh, selected?.mesh === mesh ? selected.slot : 0, !!selected?.editing))
+  }
+
+  function framePart(mesh) {
+    if (locked || !controlsRef.current) return
+    setAutoRotate(false)
+    focusMesh(controlsRef.current, mesh)
+  }
+
+  const blocked = !!draft || !!comparison || inAR
+  const step = useCallback(direction => {
+    if (blocked) return
+    const next = stepHistory(history, direction)
+    if (next === history) return
+    if (selected && !partVisible(next.current.parts, selected.mesh)) setSelected(null)
+    setHistory(next)
+  }, [blocked, history, selected])
+
+  useEffect(() => {
+    if (blocked) return
+    function shortcut(event) {
+      const direction = historyShortcut(event)
+      if (!direction) return
+      event.preventDefault()
+      step(direction)
+    }
+    window.addEventListener("keydown", shortcut)
+    return () => window.removeEventListener("keydown", shortcut)
+  }, [blocked, step])
 
   const takeScreenshot = () => {
     const canvas = canvasRef.current
@@ -384,9 +428,11 @@ function Viewer({ upload, onReset }) {
   }
 
   function saveLabel(label) {
-    setLabels(current => current.some(item => item.id === label.id)
-      ? current.map(item => item.id === label.id ? label : item)
-      : [...current, label])
+    const original = labels.find(item => item.id === label.id)
+    if (!original) record("labels", [...labels, label], "add label")
+    else if (original.title !== label.title || original.note !== label.note || original.color !== label.color) {
+      record("labels", labels.map(item => item === original ? label : item), "edit label")
+    }
     setDraft(null)
   }
 
@@ -423,9 +469,7 @@ function Viewer({ upload, onReset }) {
     setSpread(project.spread)
     setAxis(project.axis)
     setSection(project.section)
-    setParts(project.parts)
-    setEdits(project.edits)
-    setLabels(project.labels)
+    setHistory(createHistory(project))
     nextLabel.current = project.labels.length + 1
     setShowLabels(project.showLabels)
     setMeasure(project.measure)
@@ -450,6 +494,9 @@ function Viewer({ upload, onReset }) {
           <ProjectTools upload={upload} model={model} disabled={!stats || !!draft}
             snapshot={snapshot} onRestore={restore}/>
         </div>
+        <PartsPanel model={model} parts={parts} selected={selected} locked={locked}
+          onSelect={pickPart} onVisibility={changeParts} onFocus={framePart}
+          history={history} onStep={step} blocked={blocked} picking={!!measure || annotating}/>
         <div className="viewer-tools">
           <button className="measure-toggle" disabled={!stats || !!fullyClipped || !!draft} onClick={toggleMeasure} aria-pressed={!!measure}>
             {measure ? <><Check/>Done</> : <><Ruler/>Measure</>}
@@ -467,14 +514,15 @@ function Viewer({ upload, onReset }) {
         </div>
         {annotating && (
           <AnnotationTools labels={labels} draft={draft} onEdit={openAnnotations} onSave={saveLabel}
-            onCancel={() => setDraft(null)} onDelete={id => setLabels(labels.filter(item => item.id !== id))}/>
+            onCancel={() => setDraft(null)} onDelete={id => record("labels", labels.filter(item => item.id !== id), "delete label")}/>
         )}
         {measure && (
           <MeasureSettings measure={measure} setMeasure={setMeasure} format={upload.format}
             size={stats.size} units={units} setUnits={setUnits} snap={snap} setSnap={setSnap}/>
         )}
         {selected?.editing && (
-          <MaterialEditor selected={selected} edits={edits} setEdits={setEdits}
+          <MaterialEditor selected={selected} edits={edits}
+            setEdits={(next, title, gesture) => record("edits", next, title, gesture)}
             onSlot={slot => setSelected({ ...selected, slot })} onDone={() => setSelected(null)}/>
         )}
         <div className="tool-group">
@@ -563,10 +611,9 @@ function Viewer({ upload, onReset }) {
             {locked ? <Unlock/> : <Lock/>}{locked ? "Unlock camera" : "Lock camera"}
           </button>
           {!measure && focusTarget && (
-            <button disabled={locked} onClick={() => {
-              setAutoRotate(false)
-              focusMesh(controlsRef.current, focusTarget.mesh)
-            }}><Focus/>{selected ? "Focus selected" : "Focus isolated"}</button>
+            <button disabled={locked} onClick={() => framePart(focusTarget.mesh)}>
+              <Focus/>{selected ? "Focus selected" : "Focus isolated"}
+            </button>
           )}
         </div>
         {hasAnimation && (
@@ -628,9 +675,9 @@ function Viewer({ upload, onReset }) {
         {!comparison && stats && !selected?.editing && !draft && (
           <PartTools parts={parts} count={stats.meshCount} selected={selected} onEdit={() => {
             setSelected({ ...selected, editing: true })
-          }} onChange={next => {
+          }} onChange={(next, title) => {
             setSelected(null)
-            setParts(next)
+            changeParts(next, title)
           }}/>
         )}
 

@@ -188,6 +188,47 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .viewer-tools { display: flex; align-items: center; gap: 6px; margin-top: -8px; }
 .viewer-tools .measure-toggle { flex: 1; justify-content: center; margin: 0; padding-inline: 6px; }
 .viewer-tools .icon-btn { flex: none; }
+.part-bar,.part-toggle,.part-search,.part-list button,.part-row,.part-pages {
+  display: flex; align-items: center; gap: 6px;
+}
+.sidebar { scroll-padding-top: 54px; }
+.part-bar { position: sticky; top: -24px; z-index: 2; flex: none; margin: -13px -2px -6px;
+  background: #161719; padding: 8px 2px; }
+.part-toggle { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; gap: 8px; min-height: 38px;
+  background: #202124; border: 1px solid #393b3f; border-radius: 8px; padding: 0 10px; }
+.part-toggle:hover:enabled,.part-toggle[aria-expanded=true] { color: #ffac82; border-color: #ad603c; background: #ff753417; }
+.part-toggle svg:first-child { color: #ff9763; }
+.part-toggle svg:last-child { margin-left: auto; width: 15px; }
+.part-toggle small,.part-folder small { color: #bfc1c5; background: #ffffff0d; font: 11px var(--mono); padding: 3px 6px; border-radius: 5px; }
+.part-bar .icon-btn { flex: none; }
+.part-bar .icon-btn:disabled { opacity: .42; }
+.part-browser { flex: none; min-width: 0; margin-top: -13px; background: #111214; border: 1px solid var(--line);
+  font-size: 13px; border-radius: 10px; overflow: hidden; }
+.part-search { height: 40px; padding: 0 10px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.part-search:focus-within { box-shadow: inset 0 -2px var(--orange); }
+.part-search input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font: inherit; color: white; }
+.part-search input::-webkit-search-cancel-button { display: none; }
+.part-search button { width: 24px; height: 32px; }
+.part-browser svg.lucide { width: 15px; height: 15px; color: #acaeb6; }
+.part-list { position: relative; max-height: clamp(140px, 30dvh, 320px); overflow: auto; padding: 4px;
+  scrollbar-width: thin; scrollbar-color: #46484d transparent; }
+.part-list button { min-height: 34px; text-align: left; border-radius: 6px; }
+.part-list button:focus-visible,.part-search button:focus-visible { outline-offset: -2px; }
+.part-list span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.part-folder { width: 100%; padding-right: 7px; font-weight: 650; }
+.part-folder:disabled { opacity: 1; cursor: default; }
+.part-folder svg.lucide:nth-child(2) { color: #f1a884; }
+.part-row { border-radius: 6px; gap: 0; }
+.part-row:hover,.part-folder:hover:enabled { background: #222428; }
+.part-row[aria-current=true] { background: #402a22; color: #ffb18c; }
+.part-row[aria-current=true] svg,.part-action:hover:enabled svg { color: #ff9763; }
+.part-pick { flex: 1; min-width: 0; padding-left: 5px; }
+.part-pick[data-hidden=true] { opacity: .55; }
+.part-action { width: 31px; justify-content: center; }
+.part-action:hover:enabled { background: #ffffff0c; }
+.part-browser p,.part-pages { color: var(--muted); font-size: 12px; padding: 8px 10px; line-height: 1.5; }
+.part-pages { justify-content: space-between; border-top: 1px solid var(--line); }
+.part-pages button { padding: 5px 0; color: #ffac82; }
 .annotation-list,.label-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 13px; }
 .annotation-list p { color: var(--muted); line-height: 1.5; }
 .annotation-row,.annotation-row button,.label-actions,.annotation-hint { display: flex; align-items: center; gap: 8px; }
@@ -467,6 +508,11 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   .floor-details img { width: 100%; max-height: 180px; object-fit: contain; }
   .sidebar-header h1 { font-size: 17px; }
   .viewer-tools { margin: 11px 0; }
+  .part-bar { top: -17px; margin: 4px -2px -7px; }
+  .part-browser { margin: 6px 0 12px; }
+  .part-list { max-height: clamp(120px, 18dvh, 200px); }
+  .part-list button { min-height: 39px; }
+  .part-action { width: 39px; }
   .label-actions { justify-content: flex-end; gap: 10px; }
   .label-actions .finish-colors { margin-right: auto; }
   .annotation-list,.label-form { margin: 12px 0; }

@@ -49,6 +49,7 @@ export function headphones(color) {
   for (const side of [-1, 1]) {
     const label = side > 0 ? "Left " : "Right "
     const join = new Group()
+    join.name = label + "hinge assembly"
     root.add(join)
     join.position.set(side * 1.586, 0.41, 0)
     join.rotation.z = -side * 0.12
@@ -67,6 +68,7 @@ export function headphones(color) {
       pivot.rotation.x = Math.PI / 2
     }
     const cup = new Group()
+    cup.name = label + "ear cup"
     root.add(cup)
     cup.position.set(side * 1.28, -0.86, 0)
     cup.rotation.z = -side * 1.84

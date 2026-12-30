@@ -12,17 +12,20 @@ const finishes = [
 
 function ColorField({ color, change }) {
   const [draft, setDraft] = useState(null)
+  const gesture = useRef(null)
   const invalid = draft !== null && !/^#?[\da-f]{6}$/i.test(draft)
   return (
     <>
       <div className="color-field">
-        <input aria-label="Color picker" type="color" value={color} onChange={e => change(e.target.value)}/>
+        <input aria-label="Color picker" type="color" value={color}
+          onClick={() => { gesture.current = Symbol() }} onChange={e => change(e.target.value, gesture.current)}/>
         <input aria-label="Hex color" type="text" spellCheck={false} maxLength={7}
-          aria-invalid={invalid} value={draft ?? color.toUpperCase()} onFocus={e => e.target.select()}
+          aria-invalid={invalid} value={draft ?? color.toUpperCase()}
+          onFocus={e => { gesture.current = Symbol(); e.target.select() }}
           onChange={e => {
             const value = e.target.value
             setDraft(value)
-            if (/^#?[\da-f]{6}$/i.test(value)) change("#" + value.replace("#", "").toLowerCase())
+            if (/^#?[\da-f]{6}$/i.test(value)) change("#" + value.replace("#", "").toLowerCase(), gesture.current)
           }}
           onKeyDown={e => { if (e.key === "Enter") e.target.blur() }} onBlur={() => setDraft(null)}/>
       </div>
@@ -38,13 +41,19 @@ function ColorField({ color, change }) {
 
 export default function MaterialEditor({ selected, edits, setEdits, onSlot, onDone }) {
   const panel = useRef(null)
+  const gesture = useRef(null)
   const { mesh, name, slot, materials } = selected
   const source = materials[slot]
   const edit = edits.values.get(slotKey(mesh, slot))
   const color = edit?.color ?? "#" + source.color.getHexString()
   const roughness = edit?.roughness ?? source.roughness ?? 0.5
   const metalness = edit?.metalness ?? source.metalness ?? 0
-  const change = patch => setEdits(current => editSlot(current, mesh, slot, patch))
+  function change(patch, group) {
+    if (patch.color === color) return
+    if (patch.roughness === roughness && patch.metalness === metalness &&
+        (source.isMeshStandardMaterial || edit?.roughness !== undefined)) return
+    setEdits(current => editSlot(current, mesh, slot, patch), patch.color ? "color change" : "finish change", group)
+  }
   const changed = edits.targets.some(target => target.mesh === mesh)
 
   useLayoutEffect(() => {
@@ -65,7 +74,7 @@ export default function MaterialEditor({ selected, edits, setEdits, onSlot, onDo
             ))}
           </select>
         )}
-        <ColorField key={slotKey(mesh, slot)} color={color} change={color => change({ color })}/>
+        <ColorField key={slotKey(mesh, slot)} color={color} change={(color, group) => change({ color }, group)}/>
         {(source.map || source.vertexColors) && <p>Color tints the existing texture or vertex colors.</p>}
       </div>
       <div className="finish-surface">
@@ -79,15 +88,17 @@ export default function MaterialEditor({ selected, edits, setEdits, onSlot, onDo
           <label key={label} className="spread-control">
             <span>{label} <b aria-hidden="true">{Math.round(value * 100)}%</b></span>
             <input type="range" min="0" max="100" value={Math.round(value * 100)}
+              onPointerDown={() => { gesture.current = Symbol() }}
+              onKeyDown={e => { if (!e.repeat) gesture.current = Symbol() }}
               aria-valuetext={Math.round(value * 100) + "%"} onChange={e => {
                 const next = e.target.valueAsNumber / 100
-                change(label === "Roughness" ? { roughness: next, metalness } : { roughness, metalness: next })
+                change(label === "Roughness" ? { roughness: next, metalness } : { roughness, metalness: next }, gesture.current)
               }}/>
           </label>
         ))}
         <div className="finish-reset">
-          <button disabled={!changed} onClick={() => setEdits(resetPart(edits, mesh))}><RotateCcw/>Reset part</button>
-          <button disabled={!edits.targets.length} onClick={() => setEdits(emptyEdits())}>Reset all materials</button>
+          <button disabled={!changed} onClick={() => setEdits(resetPart(edits, mesh), "reset part")}><RotateCcw/>Reset part</button>
+          <button disabled={!edits.targets.length} onClick={() => setEdits(emptyEdits(), "reset materials")}>Reset all materials</button>
         </div>
       </div>
     </section>

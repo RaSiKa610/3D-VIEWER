@@ -9,10 +9,11 @@ import {
 } from "@react-three/drei"
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
 import { OBJLoader } from "three-stdlib"
-import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check } from "lucide-react"
+import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import { addPoint, measurementLabel, pickPoint } from "./measurements"
-import { headphones, disposeHeadphones } from "./headphones"
+import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
+import { planExplosion } from "./explodedView"
 import StudioLight from "./StudioLight"
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
@@ -46,10 +47,32 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
+  const frame = useRef()
+  const plan = useRef(null)
+  const expanded = spread !== null
+  useLayoutEffect(() => {
+    if (!expanded) return
+    const container = frame.current
+    const layout = planExplosion(object, stats, axis, sampleOffset)
+    plan.current = layout
+    return () => {
+      layout?.apply(0)
+      container.scale.setScalar(1)
+      plan.current = null
+      invalidate()
+    }
+  }, [expanded, object, stats, axis, sampleOffset, invalidate])
+
+  useLayoutEffect(() => {
+    if (!plan.current) return
+    frame.current.scale.setScalar(plan.current.apply(spread / 100))
+    invalidate()
+  }, [spread, axis, object, invalidate])
+
   useLayoutEffect(() => {
     applyWireframe(object, wireframe)
     const restore = selected ? highlightMesh(selected.mesh) : undefined
@@ -58,19 +81,21 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
   }, [object, wireframe, selected, invalidate])
 
   return (
-    <group position={position} scale={scale}>
-      <primitive object={object} onClick={event => {
-        if (!isMeshClick(event)) return
-        event.stopPropagation()
-        if (onMeasure) {
-          onMeasure(event)
-          return
-        }
-        const mesh = event.object
-        onSelect(current => current?.mesh === mesh ? null : {
-          mesh, name: labels.get(mesh), ...meshDetails(mesh),
-        })
-      }} />
+    <group ref={frame}>
+      <group position={position} scale={scale}>
+        <primitive object={object} onClick={event => {
+          if (!isMeshClick(event)) return
+          event.stopPropagation()
+          if (onMeasure) {
+            onMeasure(event)
+            return
+          }
+          const mesh = event.object
+          onSelect(current => current?.mesh === mesh ? null : {
+            mesh, name: labels.get(mesh), ...meshDetails(mesh),
+          })
+        }} />
+      </group>
     </group>
   )
 }
@@ -84,7 +109,7 @@ function GLTFModel({ url, onAnimationReady, playing, ...props }) {
     onAnimationReady(Boolean(action))
     return () => { action?.stop() }
   }, [action, onAnimationReady])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (action) setPlayback(action, playing)
   }, [action, playing])
   return <FittedModel object={scene} {...props} />
@@ -120,7 +145,7 @@ function OBJModel({ url, ...props }) {
 function Sample({ finish, ...props }) {
   const object = useMemo(() => headphones(finish), [finish])
   useEffect(() => () => disposeHeadphones(object), [object])
-  return <FittedModel object={object} {...props} />
+  return <FittedModel object={object} sampleOffset={headphoneOffset} {...props} />
 }
 
 /* ---------------- VIEWER ---------------- */
@@ -134,7 +159,11 @@ function Viewer({ upload, onReset }) {
   const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
   const [locked, setLocked] = useState(false)
+  const [spread, setSpread] = useState(null)
+  const [axis, setAxis] = useState("auto")
+  const expanded = spread !== null
   const [measure, setMeasure] = useState(null)
+  const pauseAnimation = !!measure || expanded
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -191,6 +220,7 @@ function Viewer({ upload, onReset }) {
     }
     stopRotation()
     setSelected(null)
+    setSpread(null)
     setMeasure({ mode: "distance", points: [] })
   }
 
@@ -200,7 +230,7 @@ function Viewer({ upload, onReset }) {
   }
 
   const modelProps = {
-    onStats: setStats, wireframe, onSelect: setSelected, selected,
+    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis,
     onMeasure: measure ? handleMeasure : null,
   }
 
@@ -225,6 +255,32 @@ function Viewer({ upload, onReset }) {
             <button aria-pressed={!wireframe} onClick={() => setWireframe(false)}><Box/>Solid</button>
             <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
           </div>
+          {stats && !measure && (
+            <div className="explosion">
+              <button disabled={stats.meshCount < 2 || stats.hasSkin} aria-pressed={expanded}
+                onClick={() => setSpread(expanded ? null : 60)}>
+                <Layers/>{expanded ? "Reassemble" : "Exploded view"}
+              </button>
+              {stats.meshCount < 2 ? <p>This file has one mesh. Separate parts are needed.</p>
+                : stats.hasSkin && <p>Exploded view requires rigid meshes.</p>}
+              {expanded && (
+                <>
+                  <label className="spread-control">
+                    <span>Separation <b aria-hidden="true">{spread}%</b></span>
+                    <input type="range" min="0" max="100" value={spread} aria-valuetext={spread + "%"}
+                      onChange={event => setSpread(event.target.valueAsNumber)}/>
+                  </label>
+                  <div className="toggle-row" role="group" aria-label="Separation direction">
+                    {["auto", "x", "y", "z"].map(direction => (
+                      <button key={direction} aria-pressed={axis === direction} onClick={() => setAxis(direction)}>
+                        {direction === "auto" ? "Auto" : direction.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <label className="light-select">
             Lighting
             <select value={environment} onChange={e => setEnvironment(e.target.value)}>
@@ -258,9 +314,9 @@ function Viewer({ upload, onReset }) {
         {hasAnimation && (
           <div className="tool-group">
             <h2>Animation</h2>
-            <button disabled={!!measure} onClick={() => setIsPlaying(value => !value)}>
-              {isPlaying && !measure ? <Pause/> : <Play/>}
-              {measure ? "Paused for measurement" : isPlaying ? "Pause" : "Play"}
+            <button disabled={pauseAnimation} onClick={() => setIsPlaying(value => !value)}>
+              {isPlaying && !pauseAnimation ? <Pause/> : <Play/>}
+              {measure ? "Paused for measurement" : expanded ? "Paused for exploded view" : isPlaying ? "Pause" : "Play"}
             </button>
           </div>
         )}
@@ -326,7 +382,7 @@ function Viewer({ upload, onReset }) {
                 <GLTFModel
                   url={upload.url}
                   {...modelProps}
-                  playing={isPlaying && !measure}
+                  playing={isPlaying && !pauseAnimation}
                   onAnimationReady={setHasAnimation}
                 />
               )}

@@ -103,6 +103,33 @@ export function headphones(color) {
   return root
 }
 
+// The demo has known assembly directions. Keep the vents and badge together
+// with their shells, and pull the concentric earcup layers along their axle.
+const cupOffsets = {
+  "ear cushion": 0.2, "cushion seam": 0.2, stitching: 0.2,
+  driver: 0.95, gasket: 1.5, enclosure: 2.2, vent: 2.2,
+  "outer trim": 2.8, "brushed rim": 3.25, cover: 3.85, badge: 4.2,
+}
+
+export function headphoneOffset(mesh) {
+  const { name } = mesh
+  if (name === "Outer band") return new Vector3(0, 2.6, 0)
+  if (name === "Headband lining") return new Vector3(0, 1.85, 0)
+  if (name === "Headband cushion") return new Vector3(0, 1.2, 0)
+  const side = name.startsWith("Left ") ? 1 : -1
+  const part = name.slice(name.indexOf(" ") + 1)
+  if (part in cupOffsets) {
+    return new Vector3(0, cupOffsets[part], 0).applyQuaternion(mesh.parent.quaternion)
+      .add(new Vector3(0, -0.55, 0))
+  }
+  if (part === "yoke" || part === "pivot") {
+    const end = part === "pivot" ? mesh.position.z : mesh.geometry.boundingBox.min.z
+    return new Vector3(side * 0.85, 0.06, (end < -0.1 ? -1 : 1) * (part === "pivot" ? 1.2 : 0.55))
+  }
+  const rise = { slider: 0.65, "upper hinge": 1.2, "hinge seam": 0.9, "lower hinge": 0.24 }
+  return new Vector3(side * 0.6, rise[part], 0)
+}
+
 export function disposeHeadphones(root) {
   const materials = new Set()
   root.traverse(node => {

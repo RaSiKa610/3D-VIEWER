@@ -19,12 +19,14 @@ export function createUpload(file) {
 
 export function measureModel(object) {
   let meshCount = 0
+  let hasSkin = false
   let vertexCount = 0
   let triangleCount = 0
   const labels = new Map()
   object.traverse(child => {
-    if (!child.isMesh) return
+    if (!child.isMesh || !child.geometry.attributes.position?.count) return
     meshCount++
+    if (child.isSkinnedMesh) hasSkin = true
     const { vertices, triangles } = meshDetails(child)
     vertexCount += vertices
     triangleCount += triangles
@@ -41,7 +43,7 @@ export function measureModel(object) {
   const scale = 2 / extent
   const position = bounds.getCenter(new Vector3()).multiplyScalar(-scale).toArray()
   const radius = size.length() * scale / 2
-  const stats = { meshCount, vertexCount, triangleCount, radius, scale, size: size.toArray() }
+  const stats = { meshCount, vertexCount, triangleCount, radius, scale, size: size.toArray(), hasSkin }
   return { position, scale, labels, stats }
 }
 

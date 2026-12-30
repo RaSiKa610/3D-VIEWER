@@ -42,6 +42,7 @@ test("a compact project restores materials, visibility, camera and pins on fresh
   assert.deepEqual(loaded.labels[0].anchor.weights, [0.3, 0.4, 0.3])
   assert.equal(loaded.labels[0].note, "Test fit")
   assert.equal(loaded.labels[0].id, 1)
+  assert.equal(loaded.orthoZoom, undefined)
   const bound = bindMaterials(loaded.edits.targets)
   bound.update(loaded.edits.values)
   assert.equal(x.material.color.getHexString(), "113399")
@@ -51,6 +52,15 @@ test("a compact project restores materials, visibility, camera and pins on fresh
 })
 
 const obj = "o Panel\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl Red\nf 1 2 3\nusemtl Blue\nf 3 4 1"
+test("orthographic camera zoom survives project save, restore and re-export", async () => {
+  const model = measureModel(headphones(sample.sample))
+  const file = await saveProject(sample, model, { ...defaults(), orthoZoom: 2.75 })
+  const loaded = await loadProject(file, sample, model)
+  assert.equal(loaded.orthoZoom, 2.75)
+  const again = await saveProject(sample, model, loaded)
+  assert.deepEqual(JSON.parse(await again.text()), JSON.parse(await file.text()))
+})
+
 test("renamed OBJ restores a second material slot, cut and calibrated measurement", async t => {
   const original = createUpload(new File([obj], "panel.obj"))
   t.after(() => URL.revokeObjectURL(original.url))
@@ -116,6 +126,8 @@ test("invalid references and corrupt project fields leave the scene untouched", 
     data => { data.materials[0].color = "invalid" },
     data => { data.materials.push(data.materials[0]) },
     data => { data.view.position = [1, 2, null] },
+    data => { data.view.orthoZoom = 0 },
+    data => { data.view.orthoZoom = "large" },
     data => { data.view.environment = "random" },
     data => { data.view.units = { source: "bad", display: "m" } },
     data => { data.measure = { mode: "angle", points: [[1, 2]] } },

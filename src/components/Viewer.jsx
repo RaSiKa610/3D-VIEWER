@@ -1,6 +1,5 @@
 import { Canvas, useLoader, useThree } from "@react-three/fiber"
 import {
-  OrbitControls,
   useGLTF,
   Environment,
   Html,
@@ -30,7 +29,10 @@ import { attachSection, sectionAxes, startSection, updateSection } from "./cross
 import StudioLight from "./StudioLight"
 import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { disposeUpload, measureModel, setWireframe as applyWireframe } from "./modelUpload"
-import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
+import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, setPlayback, stopOrbit } from "./viewerControls"
+import ViewerCamera from "./ViewerCamera"
+import ViewPresets from "./ViewPresets.jsx"
+import { cameraSnapshot, currentView } from "./viewPresets.js"
 
 const MeasurementMarks = lazy(() => import("./MeasurementMarks"))
 
@@ -266,6 +268,7 @@ function Viewer({ upload, onReset }) {
   const filtered = !!parts.isolated || parts.hidden.length > 0
   const focusTarget = selected || parts.isolated
   const [locked, setLocked] = useState(false)
+  const [view, setView] = useState({})
   const [spread, setSpread] = useState(null)
   const [section, setSection] = useState(null)
   const fullyClipped = section && section.position === (section.flipped ? 100 : 0)
@@ -324,18 +327,10 @@ function Viewer({ upload, onReset }) {
     return () => window.removeEventListener("keydown", handleKey)
   }, [selected, measure, annotating, draft, comparison])
 
-  const resetCamera = () => {
-    const controls = controlsRef.current
-    if (!controls || !stats) return
+  function chooseView(preset) {
     setAutoRotate(false)
-    resetView(controls, stats.radius)
+    setView({ preset })
   }
-
-  useEffect(() => {
-    const controls = controlsRef.current
-    if (!controls || !stats) return
-    resetView(controls, stats.radius)
-  }, [stats])
 
   const stopRotation = () => {
     setAutoRotate(false)
@@ -347,7 +342,8 @@ function Viewer({ upload, onReset }) {
     const controls = controlsRef.current
     const direction = controls.object.position.clone().sub(controls.target).normalize()
     setComparison({
-      views: { a: createRef(), b: createRef(), pairRef: createRef(), direction },
+      views: { a: createRef(), b: createRef(), pairRef: createRef(), direction, home: direction,
+        orthographic: !!controls.object.isOrthographicCamera },
       upload: null, revision: 0, stats: null, wireframe, linked: true,
     })
   }
@@ -400,7 +396,7 @@ function Viewer({ upload, onReset }) {
   function snapshot() {
     const controls = controlsRef.current
     return {
-      position: controls.object.position.toArray(), target: controls.target.toArray(),
+      ...cameraSnapshot(controls),
       time: actionRef.current?.time ?? null, playing: isPlaying && !annotating,
       locked, wireframe, environment, spread, axis, section, parts, edits, labels, showLabels,
       measure, units, snap,
@@ -409,10 +405,7 @@ function Viewer({ upload, onReset }) {
 
   function restore(project) {
     stopRotation()
-    const controls = controlsRef.current
-    controls.object.position.fromArray(project.position)
-    controls.target.fromArray(project.target)
-    controls.update()
+    setView({ saved: { position: project.position, target: project.target, orthoZoom: project.orthoZoom } })
     const action = actionRef.current
     if (action && project.time !== null) {
       action.time = project.time
@@ -553,7 +546,7 @@ function Viewer({ upload, onReset }) {
         </div>
         <div className="tool-group">
           <h2>Camera</h2>
-          <button disabled={!stats || locked} onClick={resetCamera}><RotateCcw/>Reset camera</button>
+          <button disabled={!stats || locked} onClick={() => chooseView(null)}><RotateCcw/>Reset camera</button>
           <button disabled={!stats || locked || !!measure || annotating} aria-pressed={autoRotate}
             onClick={() => autoRotate ? stopRotation() : setAutoRotate(true)}>
             <Orbit/>{autoRotate ? "Stop rotation" : "Auto rotate"}
@@ -588,6 +581,9 @@ function Viewer({ upload, onReset }) {
       </aside>
 
       <div className={!comparison && (measure || (annotating && !draft)) ? "canvas-area measuring" : "canvas-area"}>
+        {stats && !comparison && (
+          <ViewPresets locked={locked} getView={() => currentView(controlsRef.current)} onChoose={chooseView}/>
+        )}
         {comparison ? (
           <ComparisonTools comparison={comparison} update={setComparison} upload={upload} stats={stats}/>
         ) : measure ? (
@@ -674,15 +670,8 @@ function Viewer({ upload, onReset }) {
               <MeasurementMarks points={measure.points} label={label}/>
             </Suspense>
           )}
-          <OrbitControls
-            ref={controlsRef}
-            enabled={!locked && !comparison}
-            minDistance={0.02}
-            maxDistance={100}
-            enableDamping
-            autoRotate={autoRotate}
-            autoRotateSpeed={2}
-          />
+          <ViewerCamera controlsRef={controlsRef} request={view} stats={stats}
+            enabled={!locked && !comparison} autoRotate={autoRotate}/>
         </Canvas>
       </div>
 

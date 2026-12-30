@@ -1,12 +1,17 @@
 import { PerspectiveCamera } from "three"
 import { OrbitControls } from "three-stdlib"
 import { fitDistance } from "./viewerControls.js"
+import { currentView, frameOrtho, makeOrtho, sizeOrtho } from "./viewPresets.js"
 
 // Each model is already centered and scaled to a longest side of two.
 // Matching the cameras therefore matches the framing, not the physical units.
 export function copyView(from, to) {
   to.target.copy(from.target)
   to.object.position.copy(from.object.position)
+  if (to.object.zoom !== from.object.zoom) {
+    to.object.zoom = from.object.zoom
+    to.object.updateProjectionMatrix()
+  }
   to.update()
 }
 
@@ -40,6 +45,10 @@ export function connectViews(a, b, invalidate) {
 }
 
 export function fitViews(controls, radius, direction) {
+  if (controls[0].object.isOrthographicCamera) {
+    for (const control of controls) frameOrtho(control, direction, radius)
+    return
+  }
   const distance = Math.max(...controls.map(c => fitDistance(c.object, radius)))
   for (const control of controls) {
     control.target.set(0, 0, 0)
@@ -48,13 +57,15 @@ export function fitViews(controls, radius, direction) {
   }
 }
 
-export function splitViews(elements, canvas, direction, invalidate) {
+export function splitViews(elements, canvas, { direction, orthographic }, invalidate) {
   const controls = elements.map(element => {
-    const camera = new PerspectiveCamera(60, 1, 0.01, 2000)
+    const camera = orthographic ? makeOrtho() : new PerspectiveCamera(60, 1, 0.01, 2000)
     camera.position.copy(direction)
     const control = new OrbitControls(camera, element)
     control.minDistance = 0.02
     control.maxDistance = 100
+    control.minZoom = 0.01
+    control.maxZoom = 1e6
     return control
   })
   const sync = connectViews(controls[0], controls[1], invalidate)
@@ -70,8 +81,11 @@ export function splitViews(elements, canvas, direction, invalidate) {
       const box = element.getBoundingClientRect()
       const { width, height } = box
       const camera = controls[i].object
-      camera.aspect = Math.max(width, 1) / Math.max(height, 1)
-      camera.updateProjectionMatrix()
+      if (orthographic) sizeOrtho(camera, width, height)
+      else {
+        camera.aspect = Math.max(width, 1) / Math.max(height, 1)
+        camera.updateProjectionMatrix()
+      }
       return { x: box.left - bounds.left, y: bounds.bottom - box.bottom, width, height, camera }
     })
     reset()
@@ -82,6 +96,10 @@ export function splitViews(elements, canvas, direction, invalidate) {
 
   return {
     link: sync.link,
+    currentView() {
+      const [a, b] = controls.map(currentView)
+      return a === b ? a : null
+    },
     reset,
     fit(value) {
       radius = value

@@ -29,6 +29,7 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
   * **Rendering Modes**: Toggle between photorealistic solid meshes and high-fidelity wireframe blueprints.
   * **Lighting** defaults to a locally generated Softbox environment. The City, Sunset, Night, Dawn, Warehouse and Studio presets load HDR reflections over the network.
   * **Camera**: Drag to orbit, right-drag to pan and scroll to zoom. Focus Selected centers the camera on a part. Reset Camera frames the whole model and stops rotation. Lock Camera freezes the view while keeping mesh selection available.
+  * **Views** opens the camera presets at the top of the canvas. Front (+Z), Back (−Z), Left (−X), Right (+X), Top (+Y), Bottom (−Y) and Isometric use orthographic projection. They frame the model with parallel edges and stop auto-rotation. Directions follow the viewer axes, so the visual front depends on how the model was exported. Orbit, zoom, measure, focus and annotate as usual. **Perspective** or **Reset camera** returns to the original perspective. Project files preserve the projection and zoom. In comparison mode the preset applies to both panes, including when their cameras move independently.
   * **Animation**: Animated GLBs play their first clip. Pause holds the current pose and Play resumes it.
 * **High-Res Export**: Capture and download high-resolution screenshots (`PNG`) of the canvas directly from the browser.
 

@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from "react"
-import { useThree } from "@react-three/fiber"
+import { useEffect, useMemo, useRef } from "react"
+import { useFrame } from "@react-three/fiber"
 import { Line } from "@react-three/drei"
 import { CanvasTexture, SRGBColorSpace } from "three"
 
@@ -41,10 +41,13 @@ function makeBadge(text) {
 function Badge({ point, text }) {
   const { texture, width, height } = useMemo(() => makeBadge(text), [text])
   useEffect(() => () => texture.dispose(), [texture])
-  const pixel = useThree(state => 2 / (state.size.height * state.camera.projectionMatrix.elements[5]))
+  const badge = useRef(null)
+  useFrame(({ camera, size }) => {
+    const pixel = 2 / (size.height * camera.projectionMatrix.elements[5])
+    badge.current.scale.set(width * pixel, height * pixel, 1)
+  })
   return (
-    <sprite position={point} center={text ? [0.5, -0.55] : [0.5, 0.5]}
-      scale={[width * pixel, height * pixel, 1]} renderOrder={1002}>
+    <sprite ref={badge} position={point} center={text ? [0.5, -0.55] : [0.5, 0.5]} renderOrder={1002}>
       <spriteMaterial map={texture} sizeAttenuation={false} toneMapped={false}
         transparent depthTest={false} depthWrite={false}/>
     </sprite>

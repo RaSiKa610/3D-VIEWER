@@ -106,7 +106,12 @@ export function focusMesh(controls, mesh) {
   stopOrbit(controls)
   const camera = controls.object
   const direction = new Vector3().subVectors(camera.position, controls.target).normalize()
-  const distance = Math.max(fitDistance(camera, bounds.radius), bounds.radius + camera.near * 2)
+  const distance = camera.isOrthographicCamera ? 4
+    : Math.max(fitDistance(camera, bounds.radius), bounds.radius + camera.near * 2)
+  if (camera.isOrthographicCamera) {
+    camera.zoom = MathUtils.clamp(1 / (bounds.radius * 1.12), controls.minZoom, controls.maxZoom)
+    camera.updateProjectionMatrix()
+  }
   controls.target.copy(bounds.center)
   camera.position.copy(bounds.center).addScaledVector(direction, distance)
   controls.update()

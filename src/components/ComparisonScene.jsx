@@ -9,7 +9,7 @@ export default function ComparisonScene({ comparison, radius, children }) {
   const second = useMemo(() => new Scene(), [])
   const { gl, invalidate } = useThree()
   useLayoutEffect(() => {
-    const pair = splitViews([views.a.current, views.b.current], gl.domElement, views.direction, invalidate)
+    const pair = splitViews([views.a.current, views.b.current], gl.domElement, views, invalidate)
     pairRef.current = pair
     return () => {
       pair.dispose()
@@ -20,10 +20,10 @@ export default function ComparisonScene({ comparison, radius, children }) {
 
   useLayoutEffect(() => {
     pairRef.current.link(linked)
-  }, [linked, pairRef])
+  }, [linked, pairRef, views])
   useLayoutEffect(() => {
     pairRef.current.fit(Math.max(radius, stats?.radius ?? 0))
-  }, [pairRef, radius, stats])
+  }, [pairRef, radius, stats, views])
 
   useFrame(({ scene }) => {
     pairRef.current.draw(gl, scene, stats ? second : null)

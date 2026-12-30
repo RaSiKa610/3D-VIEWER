@@ -72,6 +72,8 @@ function readView(view, measure, stats, format) {
   check([playing, locked, wireframe, showLabels, snap].every(v => typeof v === "boolean"))
   check(time === null || inRange(time, 1e9))
   check(vector(position).distanceTo(vector(target)) > 0)
+  const { orthoZoom } = view
+  check(orthoZoom === undefined || (inRange(orthoZoom, 1e6) && orthoZoom >= 0.01))
   check(["local", "city", "sunset", "night", "dawn", "warehouse", "studio"].includes(environment))
   check(axis === "auto" || sectionAxes.includes(axis))
   if (spread !== null) {
@@ -90,7 +92,7 @@ function readView(view, measure, stats, format) {
     check(["distance", "angle"].includes(mode) && Array.isArray(points) && points.length <= (mode === "angle" ? 3 : 2))
     measure = { mode, points: points.map(vector) }
   }
-  return { position, target, time, playing, locked, wireframe, environment, spread, axis, section,
+  return { position, target, orthoZoom, time, playing, locked, wireframe, environment, spread, axis, section,
     showLabels, units, snap, measure }
 }
 

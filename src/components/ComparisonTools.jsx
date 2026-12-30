@@ -4,6 +4,7 @@ import LargeObjUpload from "./LargeObjUpload"
 import { createUpload } from "./modelUpload"
 import { triangleDifference } from "./compareViews"
 import useUploadCleanup from "./useUploadCleanup"
+import ViewPresets from "./ViewPresets.jsx"
 
 function Stats({ stats, format, original }) {
   const size = stats.size.map(n => Number(n.toPrecision(4))).join(" × ")
@@ -57,6 +58,9 @@ export default function ComparisonTools({ comparison, update, upload, stats }) {
     <div className="comparison">
       <div className="compare-toolbar">
         <h2><Columns2/>Compare models</h2>
+        <ViewPresets both getView={() => pairRef.current?.currentView()}
+          onChoose={preset => change({ views: { ...views, direction: preset?.direction ?? views.home,
+            orthographic: !!preset } })}/>
         <button aria-pressed={linked} onClick={() => change({ linked: !linked })}
           title={linked ? "Move cameras independently" : "Sync both cameras to model A"}>
           {linked ? <Link2/> : <Link2Off/>}{linked ? "Linked" : "Independent"}

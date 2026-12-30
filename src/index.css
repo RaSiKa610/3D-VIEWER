@@ -199,6 +199,17 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .selection { margin-top: 6px; max-width: 100%; overflow-wrap: anywhere; }
 .selection strong { color: #ff9763; margin-right: 8px; }
 .selection button { pointer-events: auto; display: flex; }
+.part-tools { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px;
+  width: max-content; max-width: calc(100% - 20px); padding: 5px; border: 1px solid #ffffff26;
+  background: #141517f5; border-radius: 13px; box-shadow: 0 4px 16px #0003; font-size: 13px; }
+.part-tools div,.part-tools button { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.part-tools button { gap: 7px; padding: 0 11px; min-height: 38px; white-space: nowrap; font-weight: 650;
+  background: #28292c; color: #f6f6f4; border-radius: 8px; }
+.part-tools svg { color: #ff9763; }
+.part-tools button:hover { background: #3c3330; }
+.part-tools span { max-width: min(42vw, 220px); padding: 0 8px; color: #ffac82;
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .floor-details img { display: block; width: 100%; border-radius: 8px; }
 .floor-details dl>div { display: flex; justify-content: space-between; font-size: 14px; }
 .floor-details dd { color: white; }
@@ -259,6 +270,9 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   .stats-panel { top: 10px; left: 10px; max-width: calc(100% - 20px); }
 }
 @media (max-width: 540px) {
+  .part-tools { bottom: 9px; font-size: 12px; }
+  .part-tools button { padding: 0 8px; gap: 4px; }
+  .part-tools span { padding: 0 5px; }
   .intro h1 { font-size: clamp(46px,11.3vw,60px); }
   .hero-buttons { gap: 9px; }
   .hero-buttons a { font-size: 14px; min-height: 48px; padding-inline: 15px; gap: 8px; }

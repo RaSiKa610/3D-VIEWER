@@ -11,6 +11,7 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide
 import { OBJLoader } from "three-stdlib"
 import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers, Slice, ArrowLeftRight } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
+import PartTools from "./PartTools"
 import { addPoint, measurementLabel, pickPoint } from "./measurements"
 import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
 import { planExplosion } from "./explodedView"
@@ -18,7 +19,7 @@ import { attachSection, sectionAxes, startSection, updateSection } from "./cross
 import StudioLight from "./StudioLight"
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
-import { focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
+import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
 
 const MeasurementMarks = lazy(() => import("./MeasurementMarks"))
 
@@ -48,10 +49,16 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section, parts }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
+  useLayoutEffect(() => {
+    const restore = applyPartVisibility(object, parts)
+    invalidate()
+    return restore
+  }, [object, parts, invalidate])
+
   const gl = useThree(state => state.gl)
   const cutting = !!section
   const plane = useMemo(() => cutting ? new Plane() : null, [cutting])
@@ -181,6 +188,9 @@ function Viewer({ upload, onReset }) {
   const [autoRotate, setAutoRotate] = useState(false)
   const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
+  const [parts, setParts] = useState({ hidden: [], isolated: null })
+  const filtered = !!parts.isolated || parts.hidden.length > 0
+  const focusTarget = selected || parts.isolated
   const [locked, setLocked] = useState(false)
   const [spread, setSpread] = useState(null)
   const [section, setSection] = useState(null)
@@ -261,7 +271,7 @@ function Viewer({ upload, onReset }) {
   }
 
   const modelProps = {
-    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section,
+    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section, parts,
     onMeasure: measure ? handleMeasure : null,
   }
 
@@ -289,7 +299,7 @@ function Viewer({ upload, onReset }) {
           {stats && !measure && (
             <div className="display-tool">
               <button aria-pressed={!!section} onClick={() => changeSection(section ? null : startSection(stats))}>
-                <Slice/>{section ? "Show full model" : "Cross-section"}
+                <Slice/>{section ? (filtered ? "Clear cut" : "Show full model") : "Cross-section"}
               </button>
               {section && (
                 <>
@@ -360,11 +370,11 @@ function Viewer({ upload, onReset }) {
           }}>
             {locked ? <Unlock/> : <Lock/>}{locked ? "Unlock camera" : "Lock camera"}
           </button>
-          {selected && (
+          {!measure && focusTarget && (
             <button disabled={locked} onClick={() => {
               setAutoRotate(false)
-              focusMesh(controlsRef.current, selected.mesh)
-            }}><Focus/>Focus selected</button>
+              focusMesh(controlsRef.current, focusTarget.mesh)
+            }}><Focus/>{selected ? "Focus selected" : "Focus isolated"}</button>
           )}
         </div>
         {hasAnimation && (
@@ -401,6 +411,13 @@ function Viewer({ upload, onReset }) {
               </div>
             )}
           </div>
+        )}
+
+        {stats?.meshCount > 1 && (
+          <PartTools parts={parts} count={stats.meshCount} selected={selected} onChange={next => {
+            setSelected(null)
+            setParts(next)
+          }}/>
         )}
 
         <Canvas

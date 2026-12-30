@@ -1,4 +1,4 @@
-import { Box3, Color, MathUtils, Sphere, Vector3 } from "three"
+import { Color, MathUtils, Sphere, Vector3 } from "three"
 
 const accent = new Color(0x536dff)
 
@@ -41,6 +41,27 @@ export function isMeshClick(event) {
   return event.object.isMesh && event.button === 0 && event.delta <= 2
 }
 
+// Both the camera and the raycaster respect layers. Masking the mesh alone
+// leaves nested child parts selectable, even when their parent is hidden.
+export function applyPartVisibility(root, { hidden, isolated }) {
+  if (!hidden.length && !isolated) return
+  const masks = new Map()
+  function hide(node) {
+    masks.set(node, node.layers.mask)
+    node.layers.disableAll()
+  }
+  if (isolated) {
+    root.traverse(node => {
+      if (node !== isolated.mesh && (node.isMesh || node.isLine || node.isPoints)) hide(node)
+    })
+  } else {
+    for (const { mesh } of hidden) hide(mesh)
+  }
+  return () => {
+    for (const [node, mask] of masks) node.layers.mask = mask
+  }
+}
+
 export function setPlayback(action, playing) {
   // stop() resets the clip to its first frame.
   action.paused = !playing
@@ -74,7 +95,12 @@ export function fitDistance(camera, radius) {
 }
 
 export function focusMesh(controls, mesh) {
-  const bounds = new Box3().setFromObject(mesh).getBoundingSphere(new Sphere())
+  // A selected mesh may parent other, much larger parts. Only frame its
+  // own geometry, including its instances or current skinned pose.
+  mesh.updateWorldMatrix(true, false)
+  const source = mesh.boundingBox !== undefined ? mesh : mesh.geometry
+  if (!source.boundingBox || mesh.isSkinnedMesh) source.computeBoundingBox()
+  const bounds = source.boundingBox.clone().applyMatrix4(mesh.matrixWorld).getBoundingSphere(new Sphere())
   if (!Number.isFinite(bounds.radius) || bounds.radius <= 0) return
   stopOrbit(controls)
   const camera = controls.object

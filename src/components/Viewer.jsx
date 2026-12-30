@@ -12,6 +12,8 @@ import { OBJLoader } from "three-stdlib"
 import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers, Slice, ArrowLeftRight } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import PartTools from "./PartTools"
+import MaterialEditor from "./MaterialEditor"
+import { bindMaterials, emptyEdits } from "./materials"
 import { addPoint, measurementLabel, pickPoint } from "./measurements"
 import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
 import { planExplosion } from "./explodedView"
@@ -49,7 +51,7 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section, parts }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section, parts, edits }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
@@ -60,11 +62,24 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
   }, [object, parts, invalidate])
 
   const gl = useThree(state => state.gl)
+  const { targets, values } = edits
+  const bindings = useRef(null)
+  // Bind before clipping and highlighting so both operate on the edited slots.
+  useLayoutEffect(() => {
+    const active = bindMaterials(targets)
+    bindings.current = active
+    return active.restore
+  }, [targets])
+  useLayoutEffect(() => {
+    bindings.current.update(values)
+    invalidate()
+  }, [values, invalidate])
+
   const cutting = !!section
   const plane = useMemo(() => cutting ? new Plane() : null, [cutting])
   useLayoutEffect(() => {
     if (plane) return attachSection(object, gl, plane)
-  }, [object, gl, plane])
+  }, [object, gl, plane, targets])
 
   useLayoutEffect(() => {
     if (plane) updateSection(plane, stats, section)
@@ -95,10 +110,10 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
 
   useLayoutEffect(() => {
     applyWireframe(object, wireframe)
-    const restore = selected ? highlightMesh(selected.mesh) : undefined
+    const restore = selected && !selected.editing ? highlightMesh(selected.mesh) : undefined
     invalidate()
     return restore
-  }, [object, wireframe, selected, plane, invalidate])
+  }, [object, wireframe, selected, plane, invalidate, targets])
 
   return (
     <group ref={frame}>
@@ -111,8 +126,11 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
             return
           }
           const mesh = event.object
+          const original = bindings.current.originals.get(mesh) ?? mesh.material
+          const materials = Array.isArray(original) ? original : [original]
+          const slot = Array.isArray(original) ? event.face?.materialIndex ?? 0 : 0
           onSelect(current => current?.mesh === mesh ? null : {
-            mesh, name: labels.get(mesh), ...meshDetails(mesh),
+            mesh, name: labels.get(mesh), ...meshDetails(mesh), materials, slot, editing: !!current?.editing,
           })
         }} />
       </group>
@@ -188,6 +206,7 @@ function Viewer({ upload, onReset }) {
   const [autoRotate, setAutoRotate] = useState(false)
   const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
+  const [edits, setEdits] = useState(emptyEdits)
   const [parts, setParts] = useState({ hidden: [], isolated: null })
   const filtered = !!parts.isolated || parts.hidden.length > 0
   const focusTarget = selected || parts.isolated
@@ -271,7 +290,7 @@ function Viewer({ upload, onReset }) {
   }
 
   const modelProps = {
-    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section, parts,
+    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section, parts, edits,
     onMeasure: measure ? handleMeasure : null,
   }
 
@@ -289,6 +308,10 @@ function Viewer({ upload, onReset }) {
         {measure && (
           <MeasureSettings measure={measure} setMeasure={setMeasure} format={upload.format}
             size={stats.size} units={units} setUnits={setUnits} snap={snap} setSnap={setSnap}/>
+        )}
+        {selected?.editing && (
+          <MaterialEditor selected={selected} edits={edits} setEdits={setEdits}
+            onSlot={slot => setSelected({ ...selected, slot })} onDone={() => setSelected(null)}/>
         )}
         <div className="tool-group">
           <h2>Display</h2>
@@ -413,8 +436,10 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
 
-        {stats?.meshCount > 1 && (
-          <PartTools parts={parts} count={stats.meshCount} selected={selected} onChange={next => {
+        {stats && !selected?.editing && (
+          <PartTools parts={parts} count={stats.meshCount} selected={selected} onEdit={() => {
+            setSelected({ ...selected, editing: true })
+          }} onChange={next => {
             setSelected(null)
             setParts(next)
           }}/>

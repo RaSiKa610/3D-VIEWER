@@ -30,9 +30,10 @@ export function highlightMesh(mesh) {
     copies.set(material, copy)
     return copy
   }
-  mesh.material = Array.isArray(original) ? original.map(tint) : tint(original)
+  const highlighted = Array.isArray(original) ? original.map(tint) : tint(original)
+  mesh.material = highlighted
   return () => {
-    mesh.material = original
+    if (mesh.material === highlighted) mesh.material = original
     for (const copy of copies.values()) copy.dispose()
   }
 }

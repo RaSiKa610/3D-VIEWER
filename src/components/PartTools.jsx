@@ -1,12 +1,13 @@
-import { Eye, EyeOff, Scan, Undo2 } from "lucide-react"
+import { Eye, EyeOff, Palette, Scan, Undo2 } from "lucide-react"
 
-export default function PartTools({ parts, count, selected, onChange }) {
+export default function PartTools({ parts, count, selected, onChange, onEdit }) {
   const { hidden, isolated } = parts
   const canHide = !isolated && selected && hidden.length < count - 1
-  if (!canHide && !isolated && !hidden.length) return null
+  if (!selected && !isolated && !hidden.length) return null
 
   return (
-    <div className="part-tools" role="group" aria-label="Part visibility">
+    <div className="part-tools" role="group" aria-label="Part tools">
+      {selected && <button className="edit-material" onClick={onEdit}><Palette/>Material</button>}
       {canHide && (
         <div>
           <button onClick={() => onChange({ ...parts, hidden: [...hidden, selected] })}>

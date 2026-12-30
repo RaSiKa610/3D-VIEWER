@@ -11,6 +11,9 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 ### 1. Interactive 3D Model Inspector (`/viewer`)
 * **Multi-Format Support**: Open one `.obj` mesh up to 256 MiB or a self-contained `.glb` file up to 30 MiB. OBJ files above 30 MiB load in a background worker as a single indexed mesh with generated smooth normals. That path preserves geometry and omits groups, material slots, vertex colors and UVs. OBJ material libraries and external textures are not imported. For textured models, export as GLB.
 * **Auto-Normalization**: Automatically scales, centers, and offsets complex models for immediate canvas alignment.
+* **Save and restore projects** with the **Project** button beside the model name. **Save project** downloads a small `.bluaxoon.json` file. Keep the original model alongside it. To resume, open the original OBJ or GLB, choose **Project → Restore project**, select the JSON and confirm. For the headphones, reopen the sample with its original finish. Renaming an uploaded model is fine. A different model, an unsupported version or an invalid project leaves the current view unchanged.
+  * Projects include camera position, target and lock, lighting, wireframe, hidden and isolated parts, cuts or separation, material edits, saved labels and notes, label visibility, animation time and playback, measurement units, snapping and the active measurement. Save while **Measure** is open to keep its points. Auto-rotation stops on restore. Temporary selections and drafts are excluded.
+  * Saving is manual. Project files contain the model name and notes in plain text. They exclude model geometry and textures. Files stay on your device. The viewer checks uploaded model contents in 4 MiB chunks using Web Crypto on HTTPS or localhost. Project JSON is limited to 2 MiB.
 * **Mesh inspection**: Click a part to highlight it and see its name, vertex count and triangle count. Counts use the loaded geometry, so an OBJ can have duplicate vertices. Click the same part, click empty space or press Escape to clear the selection. Large OBJ scans load as one selectable mesh.
 * **Measure** works locally on the loaded model. Pick two surface points for a straight-line distance or three for an angle. The second point is the vertex. Drag to rotate between picks, or enable **Snap to nearest vertex** to use a corner of the triangle you clicked. The next pick starts a new measurement. Use Undo or Clear to correct it, and Done or Escape to exit. Animated models pause while measuring. The screenshot includes the active measurement.
 * **Scale and units** come from the original model before fitting it to the viewer. GLB uses meters. OBJ files have no guaranteed unit, so only set **OBJ file unit** if you know the scale used during export. **Show in** converts lengths to mm, cm, m, inches or feet. The sample uses model units. X, Y and Z show the initial axis-aligned bounds, which can include empty space around rotated parts.
@@ -121,7 +124,7 @@ If using static frontend hosting, publish `dist/` with React route rewrites to `
 
 The 3D viewers require WebGL 2. When unavailable, the model page explains how to retry and the floor plan page draws the detected walls in 2D. If a running view loses its graphics context, use **Retry 3D** to reopen it without re-uploading the file. Refreshing the page clears the current upload.
 
-Run `npm test` from the root for model loading, material isolation, annotations, selection, camera movement and animation playback.
+Run `npm test` from the root for model loading, project round trips, material isolation, annotations, selection, camera movement and animation playback.
 
 ## Floor plan checks
 

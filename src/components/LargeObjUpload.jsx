@@ -37,7 +37,7 @@ export default function LargeObjUpload({ upload, onReset }) {
   }, [upload])
 
   if (result.positions) {
-    return <Viewer upload={{ name: upload.name, format: "obj", geometry: result }} onReset={onReset} />
+    return <Viewer upload={{ name: upload.name, format: "obj", source: upload.file, geometry: result }} onReset={onReset} />
   }
   return (
     <section className="upload-area" style={{ cursor: "default" }}>

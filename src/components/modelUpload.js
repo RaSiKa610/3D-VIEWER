@@ -14,7 +14,7 @@ export function createUpload(file) {
   if (format === "obj" && file.size > 30 * 1024 * 1024) {
     return { name: file.name, format, file }
   }
-  return { name: file.name, format, url: URL.createObjectURL(file) }
+  return { name: file.name, format, source: file, url: URL.createObjectURL(file) }
 }
 
 export function measureModel(object) {

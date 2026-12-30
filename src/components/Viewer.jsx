@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import AnnotationTools from "./AnnotationTools"
+import ProjectTools from "./ProjectTools"
 import AnnotationLayer from "./AnnotationLayer"
 import { screenshotCanvas, surfaceAnchor } from "./annotations"
 import PartTools from "./PartTools"
@@ -57,10 +58,11 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onPick, spread, axis,
+function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, spread, axis,
   sampleOffset, section, parts, edits, pins, overlay }) {
-  const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
-  useEffect(() => { onStats(stats) }, [onStats, stats])
+  const model = useMemo(() => measureModel(object), [object])
+  const { position, scale, stats, labels } = model
+  useEffect(() => { onModel(model) }, [onModel, model])
   const invalidate = useThree(state => state.invalidate)
   useLayoutEffect(() => {
     const restore = applyPartVisibility(object, parts)
@@ -146,15 +148,19 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onPick, s
   )
 }
 
-function GLTFModel({ url, onAnimationReady, playing, ...props }) {
+function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
   const { scene, animations } = useGLTF(url)
   const { actions } = useAnimations(animations, scene)
   const action = animations.length ? actions[animations[0].name] : null
   useEffect(() => {
     action?.play()
+    actionRef.current = action
     onAnimationReady(Boolean(action))
-    return () => { action?.stop() }
-  }, [action, onAnimationReady])
+    return () => {
+      actionRef.current = null
+      action?.stop()
+    }
+  }, [action, actionRef, onAnimationReady])
   useLayoutEffect(() => {
     if (action) setPlayback(action, playing)
   }, [action, playing])
@@ -207,7 +213,9 @@ function DisplaySlider({ label, value, onChange }) {
 }
 
 function Viewer({ upload, onReset }) {
-  const [stats, setStats] = useState(null)
+  const [model, setModel] = useState(null)
+  const stats = model?.stats
+  const actionRef = useRef(null)
   const [wireframe, setWireframe] = useState(false)
   const [hasAnimation, setHasAnimation] = useState(false)
   const [isPlaying, setIsPlaying] = useState(true)
@@ -336,8 +344,48 @@ function Viewer({ upload, onReset }) {
     setSection(next)
   }
 
+  function snapshot() {
+    const controls = controlsRef.current
+    return {
+      position: controls.object.position.toArray(), target: controls.target.toArray(),
+      time: actionRef.current?.time ?? null, playing: isPlaying && !annotating,
+      locked, wireframe, environment, spread, axis, section, parts, edits, labels, showLabels,
+      measure, units, snap,
+    }
+  }
+
+  function restore(project) {
+    stopRotation()
+    const controls = controlsRef.current
+    controls.object.position.fromArray(project.position)
+    controls.target.fromArray(project.target)
+    controls.update()
+    const action = actionRef.current
+    if (action && project.time !== null) {
+      action.time = project.time
+      action.getMixer().update(0)
+    }
+    setIsPlaying(project.playing)
+    setLocked(project.locked)
+    setSelected(null)
+    setAnnotating(false)
+    setWireframe(project.wireframe)
+    setEnvironment(project.environment)
+    setSpread(project.spread)
+    setAxis(project.axis)
+    setSection(project.section)
+    setParts(project.parts)
+    setEdits(project.edits)
+    setLabels(project.labels)
+    nextLabel.current = project.labels.length + 1
+    setShowLabels(project.showLabels)
+    setMeasure(project.measure)
+    setUnits(project.units)
+    setSnap(project.snap)
+  }
+
   const modelProps = {
-    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section, parts, edits,
+    onModel: setModel, wireframe, onSelect: setSelected, selected, spread, axis, section, parts, edits,
     pins, overlay, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
   }
 
@@ -348,6 +396,8 @@ function Viewer({ upload, onReset }) {
         <div className="sidebar-header">
           <Box size={23}/>
           <h1 title={upload.name}>{upload.name}</h1>
+          <ProjectTools upload={upload} model={model} disabled={!stats || !!draft}
+            snapshot={snapshot} onRestore={restore}/>
         </div>
         <div className="viewer-tools">
           <button className="measure-toggle" disabled={!stats || !!fullyClipped || !!draft} onClick={toggleMeasure} aria-pressed={!!measure}>
@@ -557,6 +607,7 @@ function Viewer({ upload, onReset }) {
               ) : (
                 <GLTFModel
                   url={upload.url}
+                  actionRef={actionRef}
                   {...modelProps}
                   playing={isPlaying && !pauseAnimation}
                   onAnimationReady={setHasAnimation}

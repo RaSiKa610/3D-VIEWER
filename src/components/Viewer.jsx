@@ -9,12 +9,16 @@ import {
 } from "@react-three/drei"
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
 import { OBJLoader } from "three-stdlib"
-import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X } from "lucide-react"
+import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check } from "lucide-react"
+import { MeasureGuide, MeasureSettings } from "./MeasureTools"
+import { addPoint, measurementLabel, pickPoint } from "./measurements"
 import { headphones, disposeHeadphones } from "./headphones"
 import StudioLight from "./StudioLight"
-import { Component, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
 import { focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
+
+const MeasurementMarks = lazy(() => import("./MeasurementMarks"))
 
 /* ---------------- LOADER ---------------- */
 
@@ -42,7 +46,7 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
@@ -58,6 +62,10 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected }) {
       <primitive object={object} onClick={event => {
         if (!isMeshClick(event)) return
         event.stopPropagation()
+        if (onMeasure) {
+          onMeasure(event)
+          return
+        }
         const mesh = event.object
         onSelect(current => current?.mesh === mesh ? null : {
           mesh, name: labels.get(mesh), ...meshDetails(mesh),
@@ -126,6 +134,13 @@ function Viewer({ upload, onReset }) {
   const [environment, setEnvironment] = useState("local")
   const [selected, setSelected] = useState(null)
   const [locked, setLocked] = useState(false)
+  const [measure, setMeasure] = useState(null)
+  const [snap, setSnap] = useState(false)
+  const [units, setUnits] = useState(() => {
+    const source = upload.format === "glb" ? "m" : ""
+    return { source, display: source }
+  })
+  const label = measure ? measurementLabel(measure, stats.scale, units) : ""
 
   const controlsRef = useRef()
   const canvasRef = useRef(null)
@@ -140,13 +155,16 @@ function Viewer({ upload, onReset }) {
   }
 
   useEffect(() => {
-    if (!selected) return
+    if (!selected && !measure) return
     function handleKey(event) {
-      if (event.key === "Escape") setSelected(null)
+      if (event.key === "Escape") {
+        setMeasure(null)
+        setSelected(null)
+      }
     }
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
-  }, [selected])
+  }, [selected, measure])
 
   const resetCamera = () => {
     const controls = controlsRef.current
@@ -166,7 +184,25 @@ function Viewer({ upload, onReset }) {
     if (controlsRef.current) stopOrbit(controlsRef.current)
   }
 
-  const modelProps = { onStats: setStats, wireframe, onSelect: setSelected, selected }
+  function toggleMeasure() {
+    if (measure) {
+      setMeasure(null)
+      return
+    }
+    stopRotation()
+    setSelected(null)
+    setMeasure({ mode: "distance", points: [] })
+  }
+
+  function handleMeasure(event) {
+    const point = pickPoint(event, snap)
+    setMeasure(current => addPoint(current, point))
+  }
+
+  const modelProps = {
+    onStats: setStats, wireframe, onSelect: setSelected, selected,
+    onMeasure: measure ? handleMeasure : null,
+  }
 
   return (
     <div className="viewer-layout">
@@ -174,8 +210,15 @@ function Viewer({ upload, onReset }) {
       <aside className="sidebar" aria-label="Model controls">
         <div className="sidebar-header">
           <Box size={23}/>
-          <h1>{upload.name}</h1>
+          <h1 title={upload.name}>{upload.name}</h1>
+          <button className="measure-toggle" disabled={!stats} onClick={toggleMeasure} aria-pressed={!!measure}>
+            {measure ? <><Check/>Done</> : <><Ruler/>Measure</>}
+          </button>
         </div>
+        {measure && (
+          <MeasureSettings measure={measure} setMeasure={setMeasure} format={upload.format}
+            size={stats.size} units={units} setUnits={setUnits} snap={snap} setSnap={setSnap}/>
+        )}
         <div className="tool-group">
           <h2>Display</h2>
           <div className="toggle-row">
@@ -195,7 +238,7 @@ function Viewer({ upload, onReset }) {
         <div className="tool-group">
           <h2>Camera</h2>
           <button disabled={!stats || locked} onClick={resetCamera}><RotateCcw/>Reset camera</button>
-          <button disabled={!stats || locked} aria-pressed={autoRotate}
+          <button disabled={!stats || locked || !!measure} aria-pressed={autoRotate}
             onClick={() => autoRotate ? stopRotation() : setAutoRotate(true)}>
             <Orbit/>{autoRotate ? "Stop rotation" : "Auto rotate"}
           </button>
@@ -215,8 +258,9 @@ function Viewer({ upload, onReset }) {
         {hasAnimation && (
           <div className="tool-group">
             <h2>Animation</h2>
-            <button onClick={() => setIsPlaying(value => !value)}>
-              {isPlaying ? <Pause/> : <Play/>}{isPlaying ? "Pause" : "Play"}
+            <button disabled={!!measure} onClick={() => setIsPlaying(value => !value)}>
+              {isPlaying && !measure ? <Pause/> : <Play/>}
+              {measure ? "Paused for measurement" : isPlaying ? "Pause" : "Play"}
             </button>
           </div>
         )}
@@ -226,8 +270,10 @@ function Viewer({ upload, onReset }) {
         </div>
       </aside>
 
-      <div className="canvas-area">
-        {stats && (
+      <div className={measure ? "canvas-area measuring" : "canvas-area"}>
+        {measure ? (
+          <MeasureGuide measure={measure} setMeasure={setMeasure} label={label}/>
+        ) : stats && (
           <div className="stats-panel" aria-live="polite">
             <div className="model-stats">
               <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
@@ -280,13 +326,18 @@ function Viewer({ upload, onReset }) {
                 <GLTFModel
                   url={upload.url}
                   {...modelProps}
-                  playing={isPlaying}
+                  playing={isPlaying && !measure}
                   onAnimationReady={setHasAnimation}
                 />
               )}
             </Suspense>
           </LoadBoundary>
 
+          {measure && (
+            <Suspense fallback={null}>
+              <MeasurementMarks points={measure.points} label={label}/>
+            </Suspense>
+          )}
           <OrbitControls
             ref={controlsRef}
             enabled={!locked}

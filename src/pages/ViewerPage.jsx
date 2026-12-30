@@ -36,7 +36,7 @@ function ViewerPage() {
   return (
     <WebGLGuard onReset={upload ? reset : undefined}>
       {upload ? (
-        <ModelViewer upload={upload} onReset={reset} />
+        <ModelViewer key={upload.sample} upload={upload} onReset={reset} />
       ) : (
         <UploadArea onFileSelect={setFile} />
       )}

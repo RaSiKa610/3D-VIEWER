@@ -41,7 +41,8 @@ export function measureModel(object) {
   const scale = 2 / extent
   const position = bounds.getCenter(new Vector3()).multiplyScalar(-scale).toArray()
   const radius = size.length() * scale / 2
-  return { position, scale, labels, stats: { meshCount, vertexCount, triangleCount, radius } }
+  const stats = { meshCount, vertexCount, triangleCount, radius, scale, size: size.toArray() }
+  return { position, scale, labels, stats }
 }
 
 export function setWireframe(object, enabled) {

@@ -4,7 +4,7 @@ export const metersPerUnit = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048
 
 // A hit is already in the viewer's fitted world space. For snapping, examine
 // only the hit triangle and use the same transforms as the raycast.
-export function pickPoint(hit, snap) {
+export function pickPoint(hit, snap, plane) {
   const { object, face, instanceId, point } = hit
   if (!snap || !face) return point.clone()
 
@@ -15,13 +15,14 @@ export function pickPoint(hit, snap) {
   for (const index of [face.a, face.b, face.c]) {
     const vertex = object.getVertexPosition(index, new Vector3())
     vertex.applyMatrix4(instance).applyMatrix4(object.matrixWorld)
+    if (plane && plane.distanceToPoint(vertex) < 0) continue
     const distance = vertex.distanceToSquared(point)
     if (distance < best) {
       nearest = vertex
       best = distance
     }
   }
-  return nearest
+  return nearest ?? point.clone()
 }
 
 export function addPoint(measure, point) {

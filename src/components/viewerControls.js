@@ -18,6 +18,8 @@ export function highlightMesh(mesh) {
     if (!material) return material
     if (copies.has(material)) return copies.get(material)
     const copy = material.clone()
+    // Three clones planes too. The highlight must track the live cut.
+    copy.clippingPlanes = material.clippingPlanes
     if (copy.emissive) {
       copy.emissive.copy(accent)
       copy.emissiveIntensity = 0.85

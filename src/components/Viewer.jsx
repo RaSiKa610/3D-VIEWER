@@ -7,13 +7,14 @@ import {
   useProgress,
   useAnimations,
 } from "@react-three/drei"
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide } from "three"
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide, Plane } from "three"
 import { OBJLoader } from "three-stdlib"
-import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers } from "lucide-react"
+import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers, Slice, ArrowLeftRight } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import { addPoint, measurementLabel, pickPoint } from "./measurements"
 import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
 import { planExplosion } from "./explodedView"
+import { attachSection, sectionAxes, startSection, updateSection } from "./crossSection"
 import StudioLight from "./StudioLight"
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
@@ -47,10 +48,22 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
+  const gl = useThree(state => state.gl)
+  const cutting = !!section
+  const plane = useMemo(() => cutting ? new Plane() : null, [cutting])
+  useLayoutEffect(() => {
+    if (plane) return attachSection(object, gl, plane)
+  }, [object, gl, plane])
+
+  useLayoutEffect(() => {
+    if (plane) updateSection(plane, stats, section)
+    invalidate()
+  }, [plane, section, stats, invalidate])
+
   const frame = useRef()
   const plan = useRef(null)
   const expanded = spread !== null
@@ -78,7 +91,7 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
     const restore = selected ? highlightMesh(selected.mesh) : undefined
     invalidate()
     return restore
-  }, [object, wireframe, selected, invalidate])
+  }, [object, wireframe, selected, plane, invalidate])
 
   return (
     <group ref={frame}>
@@ -87,7 +100,7 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
           if (!isMeshClick(event)) return
           event.stopPropagation()
           if (onMeasure) {
-            onMeasure(event)
+            onMeasure(event, plane)
             return
           }
           const mesh = event.object
@@ -150,6 +163,16 @@ function Sample({ finish, ...props }) {
 
 /* ---------------- VIEWER ---------------- */
 
+function DisplaySlider({ label, value, onChange }) {
+  return (
+    <label className="spread-control">
+      <span>{label} <b aria-hidden="true">{value}%</b></span>
+      <input type="range" min="0" max="100" value={value} aria-valuetext={value + "%"}
+        onChange={event => onChange(event.target.valueAsNumber)}/>
+    </label>
+  )
+}
+
 function Viewer({ upload, onReset }) {
   const [stats, setStats] = useState(null)
   const [wireframe, setWireframe] = useState(false)
@@ -160,10 +183,12 @@ function Viewer({ upload, onReset }) {
   const [selected, setSelected] = useState(null)
   const [locked, setLocked] = useState(false)
   const [spread, setSpread] = useState(null)
+  const [section, setSection] = useState(null)
+  const fullyClipped = section && section.position === (section.flipped ? 100 : 0)
   const [axis, setAxis] = useState("auto")
   const expanded = spread !== null
   const [measure, setMeasure] = useState(null)
-  const pauseAnimation = !!measure || expanded
+  const pauseAnimation = !!measure || expanded || !!section
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -224,13 +249,19 @@ function Viewer({ upload, onReset }) {
     setMeasure({ mode: "distance", points: [] })
   }
 
-  function handleMeasure(event) {
-    const point = pickPoint(event, snap)
+  function handleMeasure(event, plane) {
+    const point = pickPoint(event, snap, plane)
     setMeasure(current => addPoint(current, point))
   }
 
+  function changeSection(next) {
+    setSpread(null)
+    setSelected(null)
+    setSection(next)
+  }
+
   const modelProps = {
-    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis,
+    onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section,
     onMeasure: measure ? handleMeasure : null,
   }
 
@@ -241,7 +272,7 @@ function Viewer({ upload, onReset }) {
         <div className="sidebar-header">
           <Box size={23}/>
           <h1 title={upload.name}>{upload.name}</h1>
-          <button className="measure-toggle" disabled={!stats} onClick={toggleMeasure} aria-pressed={!!measure}>
+          <button className="measure-toggle" disabled={!stats || !!fullyClipped} onClick={toggleMeasure} aria-pressed={!!measure}>
             {measure ? <><Check/>Done</> : <><Ruler/>Measure</>}
           </button>
         </div>
@@ -256,20 +287,45 @@ function Viewer({ upload, onReset }) {
             <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
           </div>
           {stats && !measure && (
-            <div className="explosion">
+            <div className="display-tool">
+              <button aria-pressed={!!section} onClick={() => changeSection(section ? null : startSection(stats))}>
+                <Slice/>{section ? "Show full model" : "Cross-section"}
+              </button>
+              {section && (
+                <>
+                  <DisplaySlider label="Cut position" value={section.position}
+                    onChange={position => changeSection({ ...section, position })}/>
+                  <div className="toggle-row" role="group" aria-label="Cut direction">
+                    {sectionAxes.map((axis, i) => (
+                      <button key={axis} disabled={!stats.size[i]} aria-pressed={section.axis === axis}
+                        onClick={() => changeSection({ ...section, axis })}>{axis.toUpperCase()}</button>
+                    ))}
+                    <button className="flip-cut" aria-pressed={section.flipped} title="Show the opposite side"
+                      onClick={() => changeSection({ ...section, flipped: !section.flipped })}>
+                      <ArrowLeftRight/>Flip
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {section && measure && (
+            <div className="display-tool"><p>{section.axis.toUpperCase()} cut at {section.position}%. Finish measuring to adjust.</p></div>
+          )}
+          {stats && !measure && (
+            <div className="display-tool">
               <button disabled={stats.meshCount < 2 || stats.hasSkin} aria-pressed={expanded}
-                onClick={() => setSpread(expanded ? null : 60)}>
+                onClick={() => {
+                  setSection(null)
+                  setSpread(expanded ? null : 60)
+                }}>
                 <Layers/>{expanded ? "Reassemble" : "Exploded view"}
               </button>
               {stats.meshCount < 2 ? <p>This file has one mesh. Separate parts are needed.</p>
                 : stats.hasSkin && <p>Exploded view requires rigid meshes.</p>}
               {expanded && (
                 <>
-                  <label className="spread-control">
-                    <span>Separation <b aria-hidden="true">{spread}%</b></span>
-                    <input type="range" min="0" max="100" value={spread} aria-valuetext={spread + "%"}
-                      onChange={event => setSpread(event.target.valueAsNumber)}/>
-                  </label>
+                  <DisplaySlider label="Separation" value={spread} onChange={setSpread}/>
                   <div className="toggle-row" role="group" aria-label="Separation direction">
                     {["auto", "x", "y", "z"].map(direction => (
                       <button key={direction} aria-pressed={axis === direction} onClick={() => setAxis(direction)}>
@@ -316,12 +372,13 @@ function Viewer({ upload, onReset }) {
             <h2>Animation</h2>
             <button disabled={pauseAnimation} onClick={() => setIsPlaying(value => !value)}>
               {isPlaying && !pauseAnimation ? <Pause/> : <Play/>}
-              {measure ? "Paused for measurement" : expanded ? "Paused for exploded view" : isPlaying ? "Pause" : "Play"}
+              {measure ? "Paused for measurement" : section ? "Paused for cross-section" :
+                expanded ? "Paused for exploded view" : isPlaying ? "Pause" : "Play"}
             </button>
           </div>
         )}
         <div className="tool-group actions">
-          <button disabled={!stats} onClick={takeScreenshot}><Camera/>Screenshot</button>
+          <button disabled={!stats || !!fullyClipped} onClick={takeScreenshot}><Camera/>Screenshot</button>
           <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>
       </aside>
@@ -336,6 +393,7 @@ function Viewer({ upload, onReset }) {
               <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
               <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
             </div>
+            {fullyClipped && <p className="selection">Model hidden. Move the slider or flip the cut.</p>}
             {selected && (
               <div className="selection">
                 <span><strong>{selected.name}</strong> {selected.vertices.toLocaleString()} vertices · {selected.triangles.toLocaleString()} triangles</span>

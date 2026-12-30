@@ -56,3 +56,23 @@ export function setWireframe(object, enabled) {
     }
   })
 }
+
+// Loader primitives belong to one object URL. Release their GPU resources
+// when a comparison ends, even though the main renderer stays mounted.
+export function disposeUpload(root) {
+  const resources = new Set()
+  root.traverse(node => {
+    if (node.geometry) resources.add(node.geometry)
+    if (node.skeleton) resources.add(node.skeleton)
+    if (node.isInstancedMesh) resources.add(node)
+    const materials = Array.isArray(node.material) ? node.material : [node.material]
+    for (const material of materials) {
+      if (!material || resources.has(material)) continue
+      resources.add(material)
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) resources.add(value)
+      }
+    }
+  })
+  for (const resource of resources) resource.dispose()
+}

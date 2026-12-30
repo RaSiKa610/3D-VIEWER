@@ -11,11 +11,13 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide
 import { OBJLoader } from "three-stdlib"
 import {
   Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X,
-  Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff,
+  Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff, Columns2,
 } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import AnnotationTools from "./AnnotationTools"
 import ProjectTools from "./ProjectTools"
+import ComparisonTools from "./ComparisonTools"
+import ComparisonScene from "./ComparisonScene"
 import AnnotationLayer from "./AnnotationLayer"
 import { screenshotCanvas, surfaceAnchor } from "./annotations"
 import PartTools from "./PartTools"
@@ -26,8 +28,8 @@ import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
 import { planExplosion } from "./explodedView"
 import { attachSection, sectionAxes, startSection, updateSection } from "./crossSection"
 import StudioLight from "./StudioLight"
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
-import { measureModel, setWireframe as applyWireframe } from "./modelUpload"
+import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
+import { disposeUpload, measureModel, setWireframe as applyWireframe } from "./modelUpload"
 import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, resetView, setPlayback, stopOrbit } from "./viewerControls"
 
 const MeasurementMarks = lazy(() => import("./MeasurementMarks"))
@@ -48,6 +50,10 @@ function Loader() {
 
 class LoadBoundary extends Component {
   state = { failed: false }
+
+  componentDidCatch() {
+    this.props.onError?.()
+  }
 
   static getDerivedStateFromError() {
     return { failed: true }
@@ -128,7 +134,7 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
     <group ref={frame}>
       {pins.length > 0 && <AnnotationLayer labels={pins} overlay={overlay} plane={plane}/>}
       <group position={position} scale={scale}>
-        <primitive object={object} onClick={event => {
+        <primitive object={object} onClick={!onSelect ? undefined : event => {
           if (!isMeshClick(event)) return
           event.stopPropagation()
           if (onPick) {
@@ -150,9 +156,11 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
 
 function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
   const { scene, animations } = useGLTF(url)
+  useEffect(() => () => disposeUpload(scene), [scene])
   const { actions } = useAnimations(animations, scene)
   const action = animations.length ? actions[animations[0].name] : null
   useEffect(() => {
+    if (!actionRef) return
     action?.play()
     actionRef.current = action
     onAnimationReady(Boolean(action))
@@ -191,6 +199,7 @@ function IndexedModel({ geometry, ...props }) {
 
 function OBJModel({ url, ...props }) {
   const object = useLoader(OBJLoader, url)
+  useEffect(() => () => disposeUpload(object), [object])
   return <FittedModel object={object} {...props} />
 }
 
@@ -198,6 +207,35 @@ function Sample({ finish, ...props }) {
   const object = useMemo(() => headphones(finish), [finish])
   useEffect(() => () => disposeHeadphones(object), [object])
   return <FittedModel object={object} sampleOffset={headphoneOffset} {...props} />
+}
+
+function Model({ upload, animation, ...props }) {
+  if (upload.sample) return <Sample finish={upload.sample} {...props}/>
+  if (upload.geometry) return <IndexedModel geometry={upload.geometry} {...props}/>
+  if (upload.format === "obj") return <OBJModel url={upload.url} {...props}/>
+  return <GLTFModel url={upload.url} {...animation} {...props}/>
+}
+
+const originalParts = { hidden: [], isolated: null }
+const originalMaterials = emptyEdits()
+
+function ReferenceModel({ comparison, update }) {
+  const { upload, wireframe } = comparison
+  const ready = useCallback(({ stats }) => {
+    update(current => current?.upload === upload ? { ...current, stats } : current)
+  }, [update, upload])
+  if (!upload || upload.file) return null
+  return (
+    <LoadBoundary fallback={null} onError={() => {
+      update(current => current?.upload === upload
+        ? { ...current, error: "Could not load model B. Choose a valid OBJ or GLB with mesh geometry." } : current)
+    }}>
+      <Suspense fallback={null}>
+        <Model upload={upload} onModel={ready} wireframe={wireframe}
+          parts={originalParts} spread={null} edits={originalMaterials} pins={[]}/>
+      </Suspense>
+    </LoadBoundary>
+  )
 }
 
 /* ---------------- VIEWER ---------------- */
@@ -214,6 +252,7 @@ function DisplaySlider({ label, value, onChange }) {
 
 function Viewer({ upload, onReset }) {
   const [model, setModel] = useState(null)
+  const [comparison, setComparison] = useState(null)
   const stats = model?.stats
   const actionRef = useRef(null)
   const [wireframe, setWireframe] = useState(false)
@@ -244,7 +283,7 @@ function Viewer({ upload, onReset }) {
     if (draft && !draft.title) return [...labels, { ...draft, color: "#ff945f", title: "New label" }]
     return labels
   }, [showLabels, measure, labels, draft])
-  const pauseAnimation = !!measure || expanded || !!section || annotating
+  const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -265,9 +304,13 @@ function Viewer({ upload, onReset }) {
   }
 
   useEffect(() => {
-    if (!selected && !measure && !annotating) return
+    if (!selected && !measure && !annotating && !comparison) return
     function handleKey(event) {
       if (event.key === "Escape") {
+        if (comparison) {
+          setComparison(null)
+          return
+        }
         if (draft) {
           setDraft(null)
           return
@@ -279,7 +322,7 @@ function Viewer({ upload, onReset }) {
     }
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
-  }, [selected, measure, annotating, draft])
+  }, [selected, measure, annotating, draft, comparison])
 
   const resetCamera = () => {
     const controls = controlsRef.current
@@ -297,6 +340,16 @@ function Viewer({ upload, onReset }) {
   const stopRotation = () => {
     setAutoRotate(false)
     if (controlsRef.current) stopOrbit(controlsRef.current)
+  }
+
+  function compare() {
+    stopRotation()
+    const controls = controlsRef.current
+    const direction = controls.object.position.clone().sub(controls.target).normalize()
+    setComparison({
+      views: { a: createRef(), b: createRef(), pairRef: createRef(), direction },
+      upload: null, revision: 0, stats: null, wireframe, linked: true,
+    })
   }
 
   function toggleMeasure() {
@@ -385,12 +438,14 @@ function Viewer({ upload, onReset }) {
   }
 
   const modelProps = {
-    onModel: setModel, wireframe, onSelect: setSelected, selected, spread, axis, section, parts, edits,
-    pins, overlay, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
+    onModel: setModel, spread, axis, section, parts, edits, overlay,
+    wireframe: comparison?.wireframe ?? wireframe,
+    selected: comparison ? null : selected, onSelect: comparison ? null : setSelected,
+    pins: comparison ? [] : pins, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
   }
 
   return (
-    <div className="viewer-layout">
+    <div className={comparison ? "viewer-layout comparing" : "viewer-layout"}>
 
       <aside className="sidebar" aria-label="Model controls">
         <div className="sidebar-header">
@@ -428,6 +483,9 @@ function Viewer({ upload, onReset }) {
         )}
         <div className="tool-group">
           <h2>Display</h2>
+          <button className="compare-start" disabled={!stats || !!draft || !!fullyClipped} onClick={compare}>
+            <Columns2/>Compare models
+          </button>
           <div className="toggle-row">
             <button aria-pressed={!wireframe} onClick={() => setWireframe(false)}><Box/>Solid</button>
             <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
@@ -529,8 +587,10 @@ function Viewer({ upload, onReset }) {
         </div>
       </aside>
 
-      <div className={measure || (annotating && !draft) ? "canvas-area measuring" : "canvas-area"}>
-        {measure ? (
+      <div className={!comparison && (measure || (annotating && !draft)) ? "canvas-area measuring" : "canvas-area"}>
+        {comparison ? (
+          <ComparisonTools comparison={comparison} update={setComparison} upload={upload} stats={stats}/>
+        ) : measure ? (
           <MeasureGuide measure={measure} setMeasure={setMeasure} label={label}/>
         ) : annotating ? (
           <div className="annotation-hint" role="status">
@@ -553,7 +613,7 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
 
-        {pins.length > 0 && (
+        {!comparison && pins.length > 0 && (
           <div className="pin-layer" ref={overlay}>
             <canvas aria-hidden="true"/>
             {pins.map(item => (
@@ -562,7 +622,7 @@ function Viewer({ upload, onReset }) {
             ))}
           </div>
         )}
-        {stats && !selected?.editing && !draft && (
+        {!comparison && stats && !selected?.editing && !draft && (
           <PartTools parts={parts} count={stats.meshCount} selected={selected} onEdit={() => {
             setSelected({ ...selected, editing: true })
           }} onChange={next => {
@@ -577,7 +637,7 @@ function Viewer({ upload, onReset }) {
             if (event.type === "click") setSelected(null)
           }}
           dpr={upload.geometry ? 1 : undefined}
-          frameloop={upload.geometry && !autoRotate ? "demand" : "always"}
+          frameloop={comparison || (upload.geometry && !autoRotate) ? "demand" : "always"}
           gl={{ preserveDrawingBuffer: true }}
           ref={canvasRef}
         >
@@ -598,32 +658,25 @@ function Viewer({ upload, onReset }) {
             </Html>
           }>
             <Suspense fallback={<Loader />}>
-              {upload.sample ? (
-                <Sample key={upload.sample} finish={upload.sample} {...modelProps}/>
-              ) : upload.geometry ? (
-                <IndexedModel geometry={upload.geometry} {...modelProps} />
-              ) : upload.format === "obj" ? (
-                <OBJModel url={upload.url} {...modelProps} />
-              ) : (
-                <GLTFModel
-                  url={upload.url}
-                  actionRef={actionRef}
-                  {...modelProps}
-                  playing={isPlaying && !pauseAnimation}
-                  onAnimationReady={setHasAnimation}
-                />
-              )}
+              <Model upload={upload} {...modelProps} animation={{
+                actionRef, playing: isPlaying && !pauseAnimation, onAnimationReady: setHasAnimation,
+              }}/>
             </Suspense>
           </LoadBoundary>
 
-          {measure && (
+          {comparison && (
+            <ComparisonScene comparison={comparison} radius={stats.radius}>
+              <ReferenceModel key={comparison.revision} comparison={comparison} update={setComparison}/>
+            </ComparisonScene>
+          )}
+          {!comparison && measure && (
             <Suspense fallback={null}>
               <MeasurementMarks points={measure.points} label={label}/>
             </Suspense>
           )}
           <OrbitControls
             ref={controlsRef}
-            enabled={!locked}
+            enabled={!locked && !comparison}
             minDistance={0.02}
             maxDistance={100}
             enableDamping

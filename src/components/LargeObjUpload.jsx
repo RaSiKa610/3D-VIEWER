@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
 import LargeObjWorker from "./largeObj.worker.js?worker&inline"
-import Viewer from "./Viewer"
 
-export default function LargeObjUpload({ upload, onReset }) {
+export default function LargeObjUpload({ upload, onReset, children }) {
   const [result, setResult] = useState({ progress: 0 })
 
   useEffect(() => {
@@ -37,7 +36,7 @@ export default function LargeObjUpload({ upload, onReset }) {
   }, [upload])
 
   if (result.positions) {
-    return <Viewer upload={{ name: upload.name, format: "obj", source: upload.file, geometry: result }} onReset={onReset} />
+    return children({ name: upload.name, format: "obj", source: upload.file, geometry: result })
   }
   return (
     <section className="upload-area" style={{ cursor: "default" }}>

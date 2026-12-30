@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react"
-import { useLoader } from "@react-three/fiber"
-import { useGLTF } from "@react-three/drei"
-import { OBJLoader } from "three-stdlib"
+import { useState } from "react"
+import useUploadCleanup from "../components/useUploadCleanup"
 import UploadArea from "../components/UploadArea"
 import LargeObjUpload from "../components/LargeObjUpload"
 import Viewer from "../components/Viewer"
@@ -22,21 +20,16 @@ function ViewerPage() {
     if (params.has("sample")) setParams({}, { replace: true })
   }
 
-  useEffect(() => {
-    if (!file?.url) return
-    return () => {
-      if (file.format === "obj") useLoader.clear(OBJLoader, file.url)
-      else useGLTF.clear(file.url)
-      URL.revokeObjectURL(file.url)
-    }
-  }, [file])
-
-  const ModelViewer = upload?.file ? LargeObjUpload : Viewer
+  useUploadCleanup(file)
 
   return (
     <WebGLGuard onReset={upload ? reset : undefined}>
-      {upload ? (
-        <ModelViewer key={upload.sample} upload={upload} onReset={reset} />
+      {upload?.file ? (
+        <LargeObjUpload upload={upload} onReset={reset}>
+          {ready => <Viewer upload={ready} onReset={reset}/>}
+        </LargeObjUpload>
+      ) : upload ? (
+        <Viewer key={upload.sample} upload={upload} onReset={reset} />
       ) : (
         <UploadArea onFileSelect={setFile} />
       )}

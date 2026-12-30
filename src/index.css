@@ -155,6 +155,37 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   background: #ff713912; color: #ff986d; font-size: 13px; font-weight: 700; }
 .measure-toggle svg { width: 17px; height: 17px; color: inherit; }
 .measure-toggle[aria-pressed=true],.measure-toggle:hover:enabled { background: var(--orange); color: #17110e; }
+.viewer-tools { display: flex; align-items: center; gap: 6px; margin-top: -8px; }
+.viewer-tools .measure-toggle { flex: 1; justify-content: center; margin: 0; padding-inline: 6px; }
+.viewer-tools .icon-btn { flex: none; }
+.annotation-list,.label-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.annotation-list p { color: var(--muted); line-height: 1.5; }
+.annotation-row,.annotation-row button,.label-actions,.annotation-hint { display: flex; align-items: center; gap: 8px; }
+.annotation-row { border-radius: 9px; background: #202124; padding: 3px; gap: 0; }
+.annotation-row button { min-height: 36px; padding: 7px; text-align: left; border-radius: 6px; }
+.annotation-row button:first-child { flex: 1; min-width: 0; }
+.annotation-row button:hover { background: #ffffff0d; }
+.annotation-row b { flex: none; color: #141517; text-align: center; min-width: 22px; line-height: 22px; border-radius: 12px; }
+.annotation-row span { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.annotation-row small { display: block; margin-top: 3px; white-space: pre-wrap; color: #bbc0c7; font-size: 12px; font-weight: 450; }
+.annotation-row svg { color: #b7bac1; width: 15px; }
+.label-form { scroll-margin-block: 10px; }
+.label-form input,.label-form textarea { font: inherit; padding: 9px 10px; border: 1px solid #474950; border-radius: 7px;
+  background: #101113; color: white; min-width: 0; resize: vertical; }
+.label-form :focus-visible { outline-color: #ff9763; }
+.label-actions { gap: 6px; justify-content: space-between; }
+.label-actions .finish-colors { gap: 1px; }
+.label-actions>button { min-height: 35px; font-weight: 650; padding: 4px; }
+.label-actions .save-label { background: var(--orange); color: #121212; border-radius: 7px; padding-inline: 10px; }
+.annotation-hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2;
+  pointer-events: none; width: max-content; max-width: 94%; font-size: 13px; background: #141517eb;
+  border-radius: 9px; padding: 9px 13px; border: 1px solid #ffffff26; }
+.annotation-hint svg { color: #ff9763; }
+.pin-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.pin-layer canvas { width: 100%; height: 100%; }
+.pin-layer button { position: absolute; border-radius: 8px; }
+.pin-layer button:enabled { pointer-events: auto; }
+.pin-layer button:hover:enabled { box-shadow: 0 0 0 2px #ffffff90; }
 .measure-settings p { color: var(--muted); font-size: 12px; line-height: 1.65; }
 .measure-settings b { display: block; font-variant-numeric: tabular-nums; color: white; }
 .snap-option { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 34px; cursor: pointer; }
@@ -294,6 +325,10 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
   .floor-details .primary-btn { margin-top: 12px; }
   .floor-details img { width: 100%; max-height: 180px; object-fit: contain; }
   .sidebar-header h1 { font-size: 17px; }
+  .viewer-tools { margin: 11px 0; }
+  .label-actions { justify-content: flex-end; gap: 10px; }
+  .label-actions .finish-colors { margin-right: auto; }
+  .annotation-list,.label-form { margin: 12px 0; }
   .material-editor { margin: 14px 0; padding-top: 10px; scroll-margin-top: 0; gap: 6px 24px; }
   .finish-paint,.finish-surface { gap: 6px; align-content: start; }
   .finish-colors button { width: 32px; height: 32px; }

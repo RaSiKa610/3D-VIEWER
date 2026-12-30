@@ -9,8 +9,14 @@ import {
 } from "@react-three/drei"
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide, Plane } from "three"
 import { OBJLoader } from "three-stdlib"
-import { Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X, Ruler, Check, Layers, Slice, ArrowLeftRight } from "lucide-react"
+import {
+  Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X,
+  Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff,
+} from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
+import AnnotationTools from "./AnnotationTools"
+import AnnotationLayer from "./AnnotationLayer"
+import { screenshotCanvas, surfaceAnchor } from "./annotations"
 import PartTools from "./PartTools"
 import MaterialEditor from "./MaterialEditor"
 import { bindMaterials, emptyEdits } from "./materials"
@@ -51,7 +57,8 @@ class LoadBoundary extends Component {
   }
 }
 
-function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure, spread, axis, sampleOffset, section, parts, edits }) {
+function FittedModel({ object, wireframe, onStats, onSelect, selected, onPick, spread, axis,
+  sampleOffset, section, parts, edits, pins, overlay }) {
   const { position, scale, stats, labels } = useMemo(() => measureModel(object), [object])
   useEffect(() => { onStats(stats) }, [onStats, stats])
   const invalidate = useThree(state => state.invalidate)
@@ -117,12 +124,13 @@ function FittedModel({ object, wireframe, onStats, onSelect, selected, onMeasure
 
   return (
     <group ref={frame}>
+      {pins.length > 0 && <AnnotationLayer labels={pins} overlay={overlay} plane={plane}/>}
       <group position={position} scale={scale}>
         <primitive object={object} onClick={event => {
           if (!isMeshClick(event)) return
           event.stopPropagation()
-          if (onMeasure) {
-            onMeasure(event, plane)
+          if (onPick) {
+            onPick(event, plane)
             return
           }
           const mesh = event.object
@@ -217,7 +225,18 @@ function Viewer({ upload, onReset }) {
   const [axis, setAxis] = useState("auto")
   const expanded = spread !== null
   const [measure, setMeasure] = useState(null)
-  const pauseAnimation = !!measure || expanded || !!section
+  const [annotating, setAnnotating] = useState(false)
+  const [labels, setLabels] = useState([])
+  const [draft, setDraft] = useState(null)
+  const [showLabels, setShowLabels] = useState(true)
+  const nextLabel = useRef(1)
+  const overlay = useRef(null)
+  const pins = useMemo(() => {
+    if (!showLabels || measure) return []
+    if (draft && !draft.title) return [...labels, { ...draft, color: "#ff945f", title: "New label" }]
+    return labels
+  }, [showLabels, measure, labels, draft])
+  const pauseAnimation = !!measure || expanded || !!section || annotating
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -233,21 +252,26 @@ function Viewer({ upload, onReset }) {
     if (!canvas) return
     const link = document.createElement("a")
     link.download = "screenshot.png"
-    link.href = canvas.toDataURL("image/png")
+    link.href = screenshotCanvas(canvas, overlay.current?.querySelector("canvas")).toDataURL("image/png")
     link.click()
   }
 
   useEffect(() => {
-    if (!selected && !measure) return
+    if (!selected && !measure && !annotating) return
     function handleKey(event) {
       if (event.key === "Escape") {
+        if (draft) {
+          setDraft(null)
+          return
+        }
+        setAnnotating(false)
         setMeasure(null)
         setSelected(null)
       }
     }
     window.addEventListener("keydown", handleKey)
     return () => window.removeEventListener("keydown", handleKey)
-  }, [selected, measure])
+  }, [selected, measure, annotating, draft])
 
   const resetCamera = () => {
     const controls = controlsRef.current
@@ -273,6 +297,7 @@ function Viewer({ upload, onReset }) {
       return
     }
     stopRotation()
+    setAnnotating(false)
     setSelected(null)
     setSpread(null)
     setMeasure({ mode: "distance", points: [] })
@@ -283,6 +308,28 @@ function Viewer({ upload, onReset }) {
     setMeasure(current => addPoint(current, point))
   }
 
+  function openAnnotations(label = null) {
+    stopRotation()
+    setSelected(null)
+    setMeasure(null)
+    setAnnotating(true)
+    setShowLabels(true)
+    setDraft(label)
+  }
+
+  function placeLabel(event) {
+    if (draft) return
+    setShowLabels(true)
+    setDraft({ id: nextLabel.current++, anchor: surfaceAnchor(event), title: "", note: "" })
+  }
+
+  function saveLabel(label) {
+    setLabels(current => current.some(item => item.id === label.id)
+      ? current.map(item => item.id === label.id ? label : item)
+      : [...current, label])
+    setDraft(null)
+  }
+
   function changeSection(next) {
     setSpread(null)
     setSelected(null)
@@ -291,7 +338,7 @@ function Viewer({ upload, onReset }) {
 
   const modelProps = {
     onStats: setStats, wireframe, onSelect: setSelected, selected, spread, axis, section, parts, edits,
-    onMeasure: measure ? handleMeasure : null,
+    pins, overlay, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
   }
 
   return (
@@ -301,10 +348,26 @@ function Viewer({ upload, onReset }) {
         <div className="sidebar-header">
           <Box size={23}/>
           <h1 title={upload.name}>{upload.name}</h1>
-          <button className="measure-toggle" disabled={!stats || !!fullyClipped} onClick={toggleMeasure} aria-pressed={!!measure}>
+        </div>
+        <div className="viewer-tools">
+          <button className="measure-toggle" disabled={!stats || !!fullyClipped || !!draft} onClick={toggleMeasure} aria-pressed={!!measure}>
             {measure ? <><Check/>Done</> : <><Ruler/>Measure</>}
           </button>
+          <button className="measure-toggle" disabled={!stats || !!draft} aria-pressed={annotating}
+            onClick={() => annotating ? setAnnotating(false) : openAnnotations()}>
+            {annotating ? <><Check/>Done</> : <><MapPin/>Annotate</>}
+          </button>
+          {labels.length > 0 && !measure && !draft && (
+            <button className="icon-btn" aria-label={showLabels ? "Hide labels" : "Show labels"}
+              title={showLabels ? "Hide labels" : "Show labels"} onClick={() => setShowLabels(!showLabels)}>
+              {showLabels ? <Eye/> : <EyeOff/>}
+            </button>
+          )}
         </div>
+        {annotating && (
+          <AnnotationTools labels={labels} draft={draft} onEdit={openAnnotations} onSave={saveLabel}
+            onCancel={() => setDraft(null)} onDelete={id => setLabels(labels.filter(item => item.id !== id))}/>
+        )}
         {measure && (
           <MeasureSettings measure={measure} setMeasure={setMeasure} format={upload.format}
             size={stats.size} units={units} setUnits={setUnits} snap={snap} setSnap={setSnap}/>
@@ -383,7 +446,7 @@ function Viewer({ upload, onReset }) {
         <div className="tool-group">
           <h2>Camera</h2>
           <button disabled={!stats || locked} onClick={resetCamera}><RotateCcw/>Reset camera</button>
-          <button disabled={!stats || locked || !!measure} aria-pressed={autoRotate}
+          <button disabled={!stats || locked || !!measure || annotating} aria-pressed={autoRotate}
             onClick={() => autoRotate ? stopRotation() : setAutoRotate(true)}>
             <Orbit/>{autoRotate ? "Stop rotation" : "Auto rotate"}
           </button>
@@ -405,20 +468,24 @@ function Viewer({ upload, onReset }) {
             <h2>Animation</h2>
             <button disabled={pauseAnimation} onClick={() => setIsPlaying(value => !value)}>
               {isPlaying && !pauseAnimation ? <Pause/> : <Play/>}
-              {measure ? "Paused for measurement" : section ? "Paused for cross-section" :
+              {measure ? "Paused for measurement" : annotating ? "Paused for annotations" : section ? "Paused for cross-section" :
                 expanded ? "Paused for exploded view" : isPlaying ? "Pause" : "Play"}
             </button>
           </div>
         )}
         <div className="tool-group actions">
-          <button disabled={!stats || !!fullyClipped} onClick={takeScreenshot}><Camera/>Screenshot</button>
+          <button disabled={!stats || !!fullyClipped || !!draft} onClick={takeScreenshot}><Camera/>Screenshot</button>
           <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>
       </aside>
 
-      <div className={measure ? "canvas-area measuring" : "canvas-area"}>
+      <div className={measure || (annotating && !draft) ? "canvas-area measuring" : "canvas-area"}>
         {measure ? (
           <MeasureGuide measure={measure} setMeasure={setMeasure} label={label}/>
+        ) : annotating ? (
+          <div className="annotation-hint" role="status">
+            <MapPin/>{draft ? "Enter a title and optional note" : fullyClipped ? "Move the cut to reveal the model" : "Pick a point on the model"}
+          </div>
         ) : stats && (
           <div className="stats-panel" aria-live="polite">
             <div className="model-stats">
@@ -436,7 +503,16 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
 
-        {stats && !selected?.editing && (
+        {pins.length > 0 && (
+          <div className="pin-layer" ref={overlay}>
+            <canvas aria-hidden="true"/>
+            {pins.map(item => (
+              <button key={item.id} disabled={!!draft} aria-label={"Edit label " + item.title}
+                title={item.note || item.title} onClick={() => openAnnotations(item)}/>
+            ))}
+          </div>
+        )}
+        {stats && !selected?.editing && !draft && (
           <PartTools parts={parts} count={stats.meshCount} selected={selected} onEdit={() => {
             setSelected({ ...selected, editing: true })
           }} onChange={next => {

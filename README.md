@@ -18,6 +18,7 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
 * **Cross-section** cuts an assembled model along X, Y or Z, including single-mesh files. **Cut position** runs from the minimum to the maximum of the initial model bounds. **Flip** reveals the opposite side at the same position. Flat axes are disabled. The cut leaves open edges and preserves the original file. **Measure** holds the cut in place and picks only visible surfaces and vertices. **Show full model** removes the cut. Cross-section pauses animation and switches off exploded view.
 * **Part visibility** works on models with multiple meshes. Select a part and choose **Hide** or **Isolate** on the canvas. The undo arrow restores the last hidden part. **Exit isolation** returns to the previous set of visible parts. **Show all** clears all hides and isolation while keeping your cut or exploded view. Hidden parts stay out of measurements and screenshots. Statistics still describe the whole file. The last visible mesh cannot be hidden. Instances of the same mesh act as a single part.
 * **Material editor** lets you select a mesh and choose **Material** to preview swatches, a custom hex color, roughness and metalness. Click another part to switch directly. For a multi-material mesh, the clicked face sets the initial slot. Colors tint existing textures and vertex colors. Changing the finish on an OBJ or unlit mesh uses a lit material. **Done** keeps the current look for screenshots. **Reset part** restores all slots on that mesh and **Reset all materials** restores the whole model. Changes stay in this viewer session and clear when you reload or open another file.
+* **3D annotations** let you pin a title, color and optional note to a model surface. Choose **Annotate**, click a point and select **Save**. Click a label to edit it or use the list to edit and delete labels. **Done** keeps titles visible as you rotate or explode the model, even through other surfaces. Hiding or cutting away a part hides its pins. The eye button toggles all labels, and measuring hides them temporarily. Screenshots include visible titles. Notes stay in the viewer. Reloading or opening another model clears all annotations.
 * **Premium Presentation Controls**:
   * **Rendering Modes**: Toggle between photorealistic solid meshes and high-fidelity wireframe blueprints.
   * **Lighting** defaults to a locally generated Softbox environment. The City, Sunset, Night, Dawn, Warehouse and Studio presets load HDR reflections over the network.
@@ -120,7 +121,7 @@ If using static frontend hosting, publish `dist/` with React route rewrites to `
 
 The 3D viewers require WebGL 2. When unavailable, the model page explains how to retry and the floor plan page draws the detected walls in 2D. If a running view loses its graphics context, use **Retry 3D** to reopen it without re-uploading the file. Refreshing the page clears the current upload.
 
-Run `npm test` from the root for model loading, material isolation, selection, camera movement and animation playback.
+Run `npm test` from the root for model loading, material isolation, annotations, selection, camera movement and animation playback.
 
 ## Floor plan checks
 

@@ -2,6 +2,15 @@ import { MathUtils, Matrix4, Vector3 } from "three"
 
 export const metersPerUnit = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 }
 
+export function previewScale(size, unit) {
+  const extent = Math.max(...size)
+  const scale = unit === "fit" || unit === "small" ? (unit === "fit" ? 0.5 : 0.2) / extent : metersPerUnit[unit]
+  if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(extent) || extent <= 0) {
+    throw new Error("Choose a valid scale for this model.")
+  }
+  return scale
+}
+
 // A hit is already in the viewer's fitted world space. For snapping, examine
 // only the hit triangle and use the same transforms as the raycast.
 export function pickPoint(hit, snap, plane) {

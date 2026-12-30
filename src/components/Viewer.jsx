@@ -16,6 +16,7 @@ import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import AnnotationTools from "./AnnotationTools"
 import ProjectTools from "./ProjectTools"
 import ExportModel from "./ExportModel"
+import ARPreview from "./ARPreview"
 import ComparisonTools from "./ComparisonTools"
 import ComparisonScene from "./ComparisonScene"
 import AnnotationLayer from "./AnnotationLayer"
@@ -255,6 +256,7 @@ function DisplaySlider({ label, value, onChange }) {
 
 function Viewer({ upload, onReset }) {
   const [model, setModel] = useState(null)
+  const [inAR, setInAR] = useState(false)
   const [comparison, setComparison] = useState(null)
   const stats = model?.stats
   const actionRef = useRef(null)
@@ -287,7 +289,7 @@ function Viewer({ upload, onReset }) {
     if (draft && !draft.title) return [...labels, { ...draft, color: "#ff945f", title: "New label" }]
     return labels
   }, [showLabels, measure, labels, draft])
-  const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison
+  const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison || inAR
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -480,6 +482,8 @@ function Viewer({ upload, onReset }) {
           <button className="compare-start" disabled={!stats || !!draft || !!fullyClipped} onClick={compare}>
             <Columns2/>Compare models
           </button>
+          <ARPreview model={model} upload={upload} edits={edits} sourceUnit={units.source}
+            disabled={!stats || !!draft} onActive={setInAR}/>
           <div className="toggle-row">
             <button aria-pressed={!wireframe} onClick={() => setWireframe(false)}><Box/>Solid</button>
             <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
@@ -636,7 +640,7 @@ function Viewer({ upload, onReset }) {
             if (event.type === "click") setSelected(null)
           }}
           dpr={upload.geometry ? 1 : undefined}
-          frameloop={comparison || (upload.geometry && !autoRotate) ? "demand" : "always"}
+          frameloop={inAR || comparison || (upload.geometry && !autoRotate) ? "demand" : "always"}
           gl={{ preserveDrawingBuffer: true }}
           ref={canvasRef}
         >
@@ -674,7 +678,7 @@ function Viewer({ upload, onReset }) {
             </Suspense>
           )}
           <ViewerCamera controlsRef={controlsRef} request={view} stats={stats}
-            enabled={!locked && !comparison} autoRotate={autoRotate}/>
+            enabled={!locked && !comparison && !inAR} autoRotate={autoRotate && !inAR}/>
         </Canvas>
       </div>
 

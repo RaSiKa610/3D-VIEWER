@@ -51,6 +51,29 @@ export function copyMaterial(source, useFinish) {
   return copy
 }
 
+// Keep the source textures shared. Viewer-only effects never enter a snapshot.
+export function snapshotMaterials(model, edits) {
+  const materials = new Map()
+  return mesh => {
+    const copies = model.slots.get(mesh).map(({ material, side }, slot) => {
+      const edit = edits.values.get(slotKey(mesh, slot))
+      if (!edit && materials.has(material)) return materials.get(material)
+      const output = copyMaterial(material, true)
+      output.wireframe = false
+      output.side = side
+      output.clippingPlanes = null
+      if (edit?.color) output.color.set(edit.color)
+      if (edit?.roughness !== undefined) {
+        output.roughness = edit.roughness
+        output.metalness = edit.metalness
+      }
+      if (!edit) materials.set(material, output)
+      return output
+    })
+    return copies.length === 1 ? copies[0] : copies
+  }
+}
+
 export function bindMaterials(targets) {
   const originals = new Map()
   const copies = new Map()

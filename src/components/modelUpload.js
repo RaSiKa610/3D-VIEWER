@@ -51,14 +51,12 @@ export function measureModel(object) {
 
 export function viewerModel(object, parser) {
   const info = measureModel(object)
-  // Capture the original static slots before clipping, wireframe, selection
+  // Capture the original slots before clipping, wireframe, selection
   // highlighting and material editing change what is attached to the meshes.
   const slots = new Map()
-  if (!parser) {
-    for (const mesh of info.labels.keys()) {
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      slots.set(mesh, materials.map(material => ({ material, side: material.side })))
-    }
+  for (const mesh of info.labels.keys()) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    slots.set(mesh, materials.map(material => ({ material, side: material.side })))
   }
   return { ...info, object, parser, slots }
 }

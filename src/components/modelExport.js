@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Group } from "three"
-import { copyMaterial, slotKey } from "./materials.js"
+import { snapshotMaterials, slotKey } from "./materials.js"
 import { metersPerUnit } from "./measurements.js"
 
 const glbType = "model/gltf-binary"
@@ -104,7 +104,7 @@ async function editedGlb(file, parser, edits) {
 // offsets live in local matrices and the normalizing fit lives on a parent.
 // Recompose the original TRS on a detached tree, sharing the vertex arrays.
 function staticCopy(model, edits, scale) {
-  const materials = new Map()
+  const materialFor = snapshotMaterials(model, edits)
   function copy(node) {
     const clone = node.clone(false)
     clone.matrixAutoUpdate = true
@@ -116,25 +116,7 @@ function staticCopy(model, edits, scale) {
       geometry.groups = node.geometry.groups.slice()
       clone.geometry = geometry
     }
-    const slots = model.slots.get(node)
-    if (slots) {
-      const copies = slots.map(({ material, side }, slot) => {
-        const edit = edits.values.get(slotKey(node, slot))
-        if (!edit && materials.has(material)) return materials.get(material)
-        const output = copyMaterial(material, true)
-        output.wireframe = false
-        output.side = side
-        output.clippingPlanes = null
-        if (edit?.color) output.color.set(edit.color)
-        if (edit?.roughness !== undefined) {
-          output.roughness = edit.roughness
-          output.metalness = edit.metalness
-        }
-        if (!edit) materials.set(material, output)
-        return output
-      })
-      clone.material = copies.length === 1 ? copies[0] : copies
-    }
+    if (model.slots.has(node)) clone.material = materialFor(node)
     for (const child of node.children) clone.add(copy(child))
     return clone
   }

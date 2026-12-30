@@ -35,7 +35,7 @@ export function resetPart(edits, mesh) {
   return { targets, values }
 }
 
-function copyMaterial(source, useFinish) {
+export function copyMaterial(source, useFinish) {
   if (!useFinish || source.isMeshStandardMaterial) return source.clone()
   // OBJLoader uses Phong. Keep its color, maps and render flags when moving
   // to a physically based material with roughness and metalness controls.

@@ -166,6 +166,12 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .project-dialog [role=status] { color: #88dfbc; }
 .project-actions { flex-wrap: wrap; margin-top: 22px; }
 .project-actions button { flex: 1 0 auto; padding: 8px 13px; min-height: 43px; font-size: 14px; gap: 7px; }
+.export-dialog { overflow-wrap: anywhere; }
+.export-dialog .light-select { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
+.export-dialog select { padding: 8px; border: 1px solid #414347; border-radius: 7px; background: #232427; }
+.export-dialog .light-select + p { font-size: 12px; margin-top: 7px; }
+.export-dialog .export-warning { color: #ffb382; }
+.actions .primary-btn { grid-column: 1 / -1; }
 .measure-toggle { display: inline-flex; margin-left: auto; align-items: center; gap: 6px; flex: none; white-space: nowrap;
   padding: 9px 10px; min-height: 38px; border-radius: 8px; border: 1px solid #ff71396b;
   background: #ff713912; color: #ff986d; font-size: 13px; font-weight: 700; }

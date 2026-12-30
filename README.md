@@ -32,6 +32,10 @@ Built with **React 19**, **Vite**, **Three.js (React Three Fiber / Drei)**, **Ex
   * **Views** opens the camera presets at the top of the canvas. Front (+Z), Back (−Z), Left (−X), Right (+X), Top (+Y), Bottom (−Y) and Isometric use orthographic projection. They frame the model with parallel edges and stop auto-rotation. Directions follow the viewer axes, so the visual front depends on how the model was exported. Orbit, zoom, measure, focus and annotate as usual. **Perspective** or **Reset camera** returns to the original perspective. Project files preserve the projection and zoom. In comparison mode the preset applies to both panes, including when their cameras move independently.
   * **Animation**: Animated GLBs play their first clip. Pause holds the current pose and Play resumes it.
 * **High-Res Export**: Capture and download high-resolution screenshots (`PNG`) of the canvas directly from the browser.
+* **Export GLB** in the viewer sidebar downloads a standalone `-edited.glb` file. It includes the assembled model with all parts, including hidden ones, and your color, roughness and metalness edits. Wireframe, selection highlights, cuts, exploded offsets, labels, measurements and viewer cameras stay out of the file. Save a project as well to keep your inspection settings.
+  * For a GLB, the exporter edits the original material definitions and reuses the binary data, retaining embedded textures, animation clips and the original scene hierarchy. Source metadata also remains in the file. Choose a self-contained GLB.
+  * For OBJ, set the source unit in the export dialog. GLB uses meters. If the source unit is unknown, the default of meters keeps the original numbers. The export includes the geometry and colors loaded by the viewer. OBJ material libraries and external textures are excluded.
+  * Large OBJ scans offer **Standard GLB** for compatibility or **Compact GLB** for lossless geometry compression. Compact files require a reader supporting `EXT_meshopt_compression`. Compact is selected by default when the uncompressed scan exceeds the viewer’s 30 MiB GLB import limit. Some exports can still exceed that limit. The viewer shows a warning and allows downloading them.
 
 ### 2. 2D-to-3D Floor Plan Extractor (`/floor-upload`)
 Upload a PNG or JPEG of one overhead plan (up to 15 MB, 24 megapixels). Use a straight scan with high contrast. The extractor aligns rotated drawings, measures horizontal and vertical wall bands, and checks for solid diagonal segments. The preview marks detected walls in blue.
@@ -128,7 +132,7 @@ If using static frontend hosting, publish `dist/` with React route rewrites to `
 
 The 3D viewers require WebGL 2. When unavailable, the model page explains how to retry and the floor plan page draws the detected walls in 2D. If a running view loses its graphics context, use **Retry 3D** to reopen it without re-uploading the file. Refreshing the page clears the current upload.
 
-Run `npm test` from the root for model loading, project round trips, comparison, material isolation, annotations, selection, camera movement and animation playback.
+Run `npm test` from the root for model loading, GLB export, project round trips, comparison, material isolation, annotations, selection, camera movement and animation playback.
 
 ## Floor plan checks
 

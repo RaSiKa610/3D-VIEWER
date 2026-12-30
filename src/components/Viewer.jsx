@@ -15,6 +15,7 @@ import {
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import AnnotationTools from "./AnnotationTools"
 import ProjectTools from "./ProjectTools"
+import ExportModel from "./ExportModel"
 import ComparisonTools from "./ComparisonTools"
 import ComparisonScene from "./ComparisonScene"
 import AnnotationLayer from "./AnnotationLayer"
@@ -28,7 +29,7 @@ import { planExplosion } from "./explodedView"
 import { attachSection, sectionAxes, startSection, updateSection } from "./crossSection"
 import StudioLight from "./StudioLight"
 import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
-import { disposeUpload, measureModel, setWireframe as applyWireframe } from "./modelUpload"
+import { disposeUpload, viewerModel, setWireframe as applyWireframe } from "./modelUpload"
 import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, meshDetails, setPlayback, stopOrbit } from "./viewerControls"
 import ViewerCamera from "./ViewerCamera"
 import ViewPresets from "./ViewPresets.jsx"
@@ -67,8 +68,8 @@ class LoadBoundary extends Component {
 }
 
 function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, spread, axis,
-  sampleOffset, section, parts, edits, pins, overlay }) {
-  const model = useMemo(() => measureModel(object), [object])
+  sampleOffset, section, parts, edits, pins, overlay, parser }) {
+  const model = useMemo(() => viewerModel(object, parser), [object, parser])
   const { position, scale, stats, labels } = model
   useEffect(() => { onModel(model) }, [onModel, model])
   const invalidate = useThree(state => state.invalidate)
@@ -157,7 +158,7 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
 }
 
 function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
-  const { scene, animations } = useGLTF(url)
+  const { scene, animations, parser } = useGLTF(url)
   useEffect(() => () => disposeUpload(scene), [scene])
   const { actions } = useAnimations(animations, scene)
   const action = animations.length ? actions[animations[0].name] : null
@@ -174,7 +175,7 @@ function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
   useLayoutEffect(() => {
     if (action) setPlayback(action, playing)
   }, [action, playing])
-  return <FittedModel object={scene} {...props} />
+  return <FittedModel object={scene} parser={parser} {...props} />
 }
 
 function IndexedModel({ geometry, ...props }) {
@@ -575,6 +576,8 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
         <div className="tool-group actions">
+          <ExportModel upload={upload} model={model} edits={edits} sourceUnit={units.source}
+            filtered={filtered} disabled={!stats || !!draft}/>
           <button disabled={!stats || !!fullyClipped || !!draft} onClick={takeScreenshot}><Camera/>Screenshot</button>
           <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>

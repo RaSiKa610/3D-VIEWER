@@ -1,12 +1,14 @@
 import { Box3, Vector3 } from "three"
 import { meshDetails } from "./viewerControls.js"
 
+export const glbLimitMiB = 30
+
 // Object URLs are opaque. Keep the original format alongside the URL.
 export function createUpload(file) {
   const format = /\.(obj|glb)$/i.exec(file.name)?.[1].toLowerCase()
   if (!format) throw new Error("Choose a .obj or .glb file. Export .gltf as a single .glb first.")
   if (!file.size) throw new Error("The selected file is empty.")
-  const limit = format === "obj" ? 256 : 30
+  const limit = format === "obj" ? 256 : glbLimitMiB
   if (file.size > limit * 1024 * 1024) {
     const size = (file.size / 1024 / 1024).toFixed(1)
     throw new Error(`${file.name} is ${size} MiB. The ${format.toUpperCase()} limit is ${limit} MiB.`)
@@ -45,6 +47,20 @@ export function measureModel(object) {
   const radius = size.length() * scale / 2
   const stats = { meshCount, vertexCount, triangleCount, radius, scale, size: size.toArray(), hasSkin }
   return { position, scale, labels, stats }
+}
+
+export function viewerModel(object, parser) {
+  const info = measureModel(object)
+  // Capture the original static slots before clipping, wireframe, selection
+  // highlighting and material editing change what is attached to the meshes.
+  const slots = new Map()
+  if (!parser) {
+    for (const mesh of info.labels.keys()) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      slots.set(mesh, materials.map(material => ({ material, side: material.side })))
+    }
+  }
+  return { ...info, object, parser, slots }
 }
 
 export function setWireframe(object, enabled) {

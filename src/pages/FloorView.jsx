@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
-  Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
+  PaintRoller, Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
+import SurfacePanel from "../components/SurfacePanel"
+import { plainPlan, paint, preset, locateFinishes, roomAt, roomLimit } from "../components/planFinishes"
 import { FurniturePanel } from "../components/Furniture.jsx"
 import { catalog, itemLimit, placeItem, sampleFurniture } from "../components/furniture"
 import DisplaySlider from "../components/DisplaySlider"
@@ -57,9 +59,18 @@ function WallSettings({ plan, walls, selected, select, change, remove, scale }) 
 
 const empty = []
 const furnishedPlan = { ...samplePlan, furniture: sampleFurniture }
+const styledPlan = {
+  ...furnishedPlan,
+  walls: samplePlan.walls.map((wall, i) => i === 0 ? { ...wall, finish: preset("brick") } : wall),
+  surfaces: { walls: preset("plaster"), floor: preset("wood"), rooms: [
+    { x: 0.7, y: 0.3, finish: preset("carpet") },
+    { x: 0.7, y: 0.7, finish: preset("tile") },
+  ] },
+}
 
 function Editor({ plan, demo }) {
-  const [editing, setEditing] = useState(demo || !plan.previewPng)
+  const originalSurfaces = plan.surfaces ?? plainPlan
+  const [editing, setEditing] = useState(!plan.surfaces && (demo || !plan.previewPng))
   const [draw, setDraw] = useState(false)
   const [snapping, setSnapping] = useState(true)
   const [source, setSource] = useState(true)
@@ -67,14 +78,37 @@ function Editor({ plan, demo }) {
   const originalItems = plan.furniture ?? empty
   const originalOutlines = plan.outlines ?? empty
   const [history, dispatch] = useReducer(editHistory, plan, initial =>
-    startHistory(initial.walls, initial.furniture ?? empty, initial.calibration, initial.outlines ?? empty))
+    startHistory(initial.walls, initial.furniture ?? empty, initial.calibration, initial.outlines ?? empty, initial.surfaces))
   const scale = history.calibration
-  const [panel, setPanel] = useState(scale ? "measure" : originalItems.length ? "furniture" : "walls")
+  const [panel, setPanel] = useState(plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
   const measuring = panel === "measure"
+  const painting = panel === "materials"
+  const [surface, setSurface] = useState("floor")
+  const { surfaces } = history
   const [lengths, setLengths] = useState(true)
   const [areas, setAreas] = useState(true)
   const detect = measuring && !!scale
-  const result = useMemo(() => detect ? planRooms(history.walls, plan) : null, [detect, history.walls, plan])
+  const needRooms = detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
+  const result = useMemo(() => needRooms ? planRooms(history.walls, plan) : null, [needRooms, history.walls, plan])
+  const rooms = result?.rooms ?? empty
+  const byRoom = useMemo(() => locateFinishes(rooms, surfaces, plan), [rooms, surfaces, plan])
+  const [kind, id] = surface.split(":")
+  const target = kind === "wall" && !history.walls[id] ? "walls" : kind === "room" && !rooms[id] ? "floor" : surface
+  const pickSurface = useCallback((index, x, y) => {
+    if (index !== undefined) return setSurface("wall:" + index)
+    const room = roomAt(rooms, x * plan.imageWidth, y * plan.imageHeight)
+    setSurface(room === -1 ? "floor" : "room:" + room)
+  }, [rooms, plan])
+  const enclosed = !!rooms.length && !result.open && rooms.length <= roomLimit && !!surfaces.floor
+  const materials = useMemo(() => ({ surfaces, rooms, byRoom, enclosed,
+    target: painting ? target : null, onPick: painting ? pickSurface : null,
+  }), [surfaces, rooms, byRoom, enclosed, painting, target, pickSurface])
+  function changeFinish(finish, all = false, gesture) {
+    const destination = all ? target.startsWith("wall") ? "walls" : "floor" : target
+    const edit = paint(destination, finish, { walls: history.walls, surfaces, rooms, plan }, all)
+    if (edit) dispatch({ ...edit, gesture })
+    if (all) setSurface(destination)
+  }
   const [trace, setTrace] = useState(null)
   const draft = trace && outlineRoom(trace, plan)
   const traced = useMemo(() => history.outlines.map(points => outlineRoom(points, plan)), [history.outlines, plan])
@@ -183,7 +217,7 @@ function Editor({ plan, demo }) {
 
   function download() {
     const link = document.createElement("a")
-    link.href = URL.createObjectURL(saveFloorPlan(plan, walls, items, scale, history.outlines))
+    link.href = URL.createObjectURL(saveFloorPlan(plan, walls, items, scale, history.outlines, surfaces))
     link.download = "Floor-plan.bluaxoon.json"
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -196,7 +230,7 @@ function Editor({ plan, demo }) {
         <div className="floor-scene">
           <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
             selected={selected} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
-            inspecting={inspecting}/>
+            inspecting={inspecting} materials={materials}/>
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
         <div className="floor-tabs">
@@ -207,12 +241,19 @@ function Editor({ plan, demo }) {
             setPanel("measure")
             setEditing(true)
           }}><Ruler/>Measure</button>
+          <button aria-pressed={painting} onClick={() => {
+            if (selected !== null) setSurface("wall:" + selected)
+            select(null)
+            setPanel("materials")
+            setEditing(false)
+          }}><PaintRoller/>Materials</button>
         </div>
         {!editing && panel === "walls" && plan.previewPng && <figure>
           <figcaption>Original detection</figcaption>
           <img src={`data:image/png;base64,${plan.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
-        {measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo }}
+        {painting ? <SurfacePanel {...{ walls, materials, scale, editing }} setTarget={setSurface} change={changeFinish}/>
+          : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo }}
           traced={traced} removeArea={i => dispatch({ outlines: history.outlines.filter((_, j) => i !== j) })}
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
           : panel === "furniture" ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
@@ -222,18 +263,19 @@ function Editor({ plan, demo }) {
             change={(wall, gesture) => commit(walls.map((item, i) => i === selected ? wall : item), selected, gesture)}/>}
         <div className="tool-group plan-options">
           <h2>Drawing</h2>
-          {editing && plan.source && <label>
+          {editing && !painting && plan.source && <label>
             <input type="checkbox" checked={source} onChange={e => setSource(e.target.checked)}/>Show blueprint
           </label>}
           <p>{scale ? dimension(plan.imageWidth, scale) + " × " + dimension(plan.imageHeight, scale)
             : plan.imageWidth + " × " + plan.imageHeight + " px · Relative scale"}<br/>Wall heights are estimates.</p>
           <button onClick={() => {
-            dispatch({ walls: plan.walls, furniture: originalItems, calibration: plan.calibration ?? null, outlines: originalOutlines })
+            dispatch({ walls: plan.walls, furniture: originalItems, calibration: plan.calibration ?? null,
+              outlines: originalOutlines, surfaces: originalSurfaces })
             select(null)
           }} disabled={walls === plan.walls && items === originalItems && scale === (plan.calibration ?? null)
-            && history.outlines === originalOutlines}><RotateCcw/>Reset layout</button>
+            && history.outlines === originalOutlines && surfaces === originalSurfaces}><RotateCcw/>Reset layout</button>
           <button onClick={download} disabled={!!trace}><Download/>Save plan</button>
-          <p>Save before leaving. The JSON includes scale, traced areas, walls, openings and furniture without the blueprint image.</p>
+          <p>Save before leaving. The JSON includes scale, traced areas, walls, openings, furniture and materials without the blueprint image.</p>
         </div>
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
@@ -257,7 +299,7 @@ function Editor({ plan, demo }) {
           <Box/>Back to plan
         </button>}
         {editing && <>
-          {trace ? <div className="plan-tools trace-tools">
+          {painting ? null : trace ? <div className="plan-tools trace-tools">
             <span>{trace.length} / {cornerLimit}</span>
             <button aria-pressed={snapping} onClick={() => setSnapping(!snapping)}>Snap</button>
             <button onClick={finishArea} disabled={!draft}>Finish area</button>
@@ -277,13 +319,15 @@ function Editor({ plan, demo }) {
               onClick={() => setSnapping(!snapping)}><Magnet/>Snap</button>
           </div>}
           <PlanBoard plan={plan} walls={walls} selected={selected} select={select} draw={draw}
-            measuring={measuring} scale={scale} rooms={areas ? result?.rooms : null} lengths={lengths}
+            measuring={measuring} scale={scale} rooms={detect && areas ? result?.rooms : null} lengths={lengths}
+            materials={painting ? materials : null}
             traced={detect && areas ? traced : []} trace={trace} finishArea={finishArea}
             addPoint={p => { if (trace.length < cornerLimit) setTrace([...trace, p]) }}
             furniture={{ items, placing, active: activeItem, select: selectItem, add: addItem,
               change: changeItem, preview: setItemPreview }}
             snapping={snapping} showSource={source} preview={setPreview} commit={commit}/>
-          <p className="plan-hint">{trace ? trace.length >= 3 && !draft ? "Undo the last point. Use distinct corners without crossing edges."
+          <p className="plan-hint">{painting ? "Select a wall or floor to change its finish. See textures in 3D view."
+            : trace ? trace.length >= 3 && !draft ? "Undo the last point. Use distinct corners without crossing edges."
             : draft ? dimension(draft.area, scale, 2) + " · Add corners or finish the area."
             : "Tap at least three corners around a room. Turn off Snap to trace freely."
             : measuring ? scale ? "Select a wall to check its length. Switch to Walls to edit."
@@ -304,7 +348,7 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "studio" || sample === "furnished"
+  const demo = sample === "studio" ? samplePlan : sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={sample === "furnished" ? furnishedPlan : demo ? samplePlan : plan} demo={demo}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo}/>
 }

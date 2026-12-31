@@ -1,14 +1,17 @@
 import { Component, createRef } from "react"
 import { canRender3D, watchGraphics } from "./webgl"
 import { FurnitureSymbol } from "./Furniture.jsx"
+import SurfaceDrawing from "./SurfaceDrawing"
 
-function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [] }) {
+function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [], materials }) {
   const scale = Math.max(imageWidth, imageHeight)
   return (
     <svg className="plan-drawing" viewBox={`0 0 ${imageWidth} ${imageHeight}`}
       role="img" aria-label="Top view of floor plan">
+      {materials && <SurfaceDrawing materials={materials} width={imageWidth} height={imageHeight}/>}
       {walls.map((wall, index) => (
         <line key={index}
+          stroke={wall.finish?.color ?? materials?.surfaces.walls?.color}
           pathLength="1" strokeLinecap="butt"
           strokeDasharray={wall.opening
             ? [wall.opening.center - wall.opening.width / 2, wall.opening.width, 1, 0].join(" ")

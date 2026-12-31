@@ -5,13 +5,16 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import { planGeometry } from "./planGeometry"
 import { angleOf, catalog, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
+import { plainPlan } from "./planFinishes"
+import { createPlanSurfaces } from "./planSurfaceMeshes"
 import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
+const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect,
-  furniture = [], activeItem, onItem, inspecting }) {
-  const plan = { walls, imageWidth, imageHeight, furniture }
+  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials }) {
+  const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
       <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} activeItem={activeItem}
@@ -20,7 +23,8 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
   )
 }
 
-function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting }) {
+function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
+  materials: styles }) {
   const mountRef = useRef(null)
   const update = useRef(null)
 
@@ -39,7 +43,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     scene.background = new THREE.Color(0x111111)
 
     // ── Camera ────────────────────────────────────────────────────────────────
-    const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 5000)
+    const camera = new THREE.PerspectiveCamera(60, width / height, 1, 5000)
     const planRadius = Math.hypot(plan.width, plan.depth, WALL_HEIGHT) / 2
     let radius = planRadius
     const fitDistance = () => {
@@ -89,7 +93,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // ── Grid / Floor ──────────────────────────────────────────────────────────
     const gridHelper = new THREE.GridHelper(750, 30, 0x333333, 0x222222)
-    gridHelper.position.set(centerX, -0.2, centerZ)
+    gridHelper.position.set(centerX, -1, centerZ)
     scene.add(gridHelper)
 
     const floorGeo = new THREE.PlaneGeometry(plan.width, plan.depth)
@@ -104,21 +108,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     floor.receiveShadow = true
     scene.add(floor)
 
-    // ── Wall material ─────────────────────────────────────────────────────────
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.45,
-      metalness: 0.05,
-    })
-
-    // ── Build wall meshes ─────────────────────────────────────────────────────
-    const wallGeo = new THREE.BoxGeometry(1, 1, 1)
-    const normal = new THREE.Color(0xff7942)
-    const accent = new THREE.Color(0x52cfec)
+    const materials = createPlanSurfaces(scene, floor, plan, 500 / Math.max(imageWidth, imageHeight))
     const furnishings = createFurnitureMeshes(scene)
     let pickups = [], inspectingIndex = null, inspectedScale
-    let meshes, boxes, select, pickItem, start
-    const transform = new THREE.Object3D()
+    let meshes, select, pickItem, pickSurface, start
     let pending = 0
     function draw() {
       if (pending) return
@@ -174,39 +167,24 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       sun.shadow.camera.updateProjectionMatrix()
     }
 
-    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect) => {
+    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes) => {
       const focus = inspect ? pieces[activePiece] : null
       const index = focus ? activePiece : null
       if (!meshes || inspectingIndex !== index || (focus && focus.scale / 200 !== inspectedScale)) frame(index, focus)
+      const zoom = finishes.target ? 1.27 : 1
+      if (camera.zoom !== zoom) {
+        camera.zoom = zoom
+        camera.updateProjectionMatrix()
+      }
       const parts = focus
         ? furnitureBoxes([{ ...focus, x: centerX / 500, y: centerZ / 500 }], { imageWidth: 1000, imageHeight: 1000 })
         : furnitureBoxes(pieces, { imageWidth, imageHeight })
       pickups = furnishings.update(parts, focus ? null : activePiece)
-      boxes = focus ? [] : planGeometry(items, imageWidth, imageHeight).boxes
+      const boxes = focus ? [] : planGeometry(items, imageWidth, imageHeight).boxes
+      meshes = materials.update(boxes, items, active, finishes, !!focus)
       select = choose
       pickItem = choosePiece
-      if (!meshes || boxes.length > meshes.instanceMatrix.count) {
-        if (meshes) {
-          scene.remove(meshes)
-          meshes.dispose()
-        }
-        meshes = new THREE.InstancedMesh(wallGeo, wallMat, Math.max(32, boxes.length * 2))
-        meshes.castShadow = true
-        meshes.receiveShadow = true
-        scene.add(meshes)
-      }
-      meshes.count = boxes.length
-      boxes.forEach((box, i) => {
-        transform.position.set(box.x, box.y, box.z)
-        transform.rotation.y = box.angle
-        transform.scale.set(box.length, box.height, box.thickness)
-        transform.updateMatrix()
-        meshes.setMatrixAt(i, transform.matrix)
-        meshes.setColorAt(i, box.index === active ? accent : normal)
-      })
-      meshes.instanceMatrix.needsUpdate = true
-      if (meshes.instanceColor) meshes.instanceColor.needsUpdate = true
-      meshes.boundingSphere = null
+      pickSurface = finishes.onPick
       renderer.shadowMap.needsUpdate = true
       draw()
     }
@@ -219,9 +197,12 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       const ray = new THREE.Raycaster()
       ray.setFromCamera({ x: (event.clientX - rect.left) / rect.width * 2 - 1,
         y: 1 - (event.clientY - rect.top) / rect.height * 2 }, camera)
-      const [hit] = ray.intersectObjects([meshes, ...pickups], false)
-      if (hit && hit.object !== meshes) pickItem?.(hit.object.userData.indices[hit.instanceId])
-      else select?.(hit ? boxes[hit.instanceId].index : null)
+      const [hit] = ray.intersectObjects(pickSurface ? [...meshes, floor] : [...meshes, ...pickups], false)
+      const wall = hit?.object.userData.walls?.[hit.instanceId]
+      if (pickSurface) {
+        if (hit) pickSurface(wall, hit.point.x / plan.width, hit.point.z / plan.depth)
+      } else if (hit && wall === undefined) pickItem?.(hit.object.userData.indices[hit.instanceId])
+      else select?.(wall ?? null)
     }
     canvas.addEventListener("pointerdown", down)
     canvas.addEventListener("pointerup", pick)
@@ -254,9 +235,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       resize.disconnect()
       controls.dispose()
       furnishings.dispose()
-      meshes?.dispose()
-      wallGeo.dispose()
-      wallMat.dispose()
+      materials.dispose()
       gridHelper.dispose()
       floorGeo.dispose()
       floorMat.dispose()
@@ -269,8 +248,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   }, [imageWidth, imageHeight])
 
   useEffect(() => {
-    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting)
-  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight])
+    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles)
+  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles])
 
   return (
     <div

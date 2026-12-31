@@ -7,8 +7,8 @@
 .floor-editor .live-3d { position: absolute; top: 9px; left: 10px; color: var(--muted);
   font-size: 11px; font-weight: 650; pointer-events: none; }
 .floor-tabs { display: flex; padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 10px; }
-.floor-tabs button { flex: 1 0 auto; display: flex; justify-content: center; align-items: center; gap: 4px;
-  min-height: 36px; font-size: 12px; font-weight: 700; border-radius: 7px; color: var(--muted); }
+.floor-tabs button { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px;
+  min-height: 46px; font-size: 11px; font-weight: 700; border-radius: 7px; color: var(--muted); }
 .floor-tabs svg { width: 14px; }
 .floor-tabs button:hover { color: white; }
 .floor-tabs button[aria-pressed=true] { background: #2d2e32; color: #ff9964; }
@@ -29,9 +29,18 @@
   bottom: 16px; padding: 0 14px; background: #1c1e21; border: 1px solid #55565a; }
 .plan-stage button.exit-inspection:hover:enabled { background: #2d2f33; }
 .item-colors { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 4px 0; }
-.furnishings .item-colors button[aria-pressed] { padding: 3px; width: 28px; min-height: 28px;
+.floor-details .item-colors button[aria-pressed] { padding: 3px; width: 28px; min-height: 28px;
   border: 1px solid transparent; background: var(--chip) content-box; border-radius: 50%; }
-.furnishings .item-colors button[aria-pressed=true] { border-color: var(--chip); }
+.floor-details .item-colors button[aria-pressed=true] { border-color: var(--chip); }
+.surface-panel, .surface-panel select { min-width: 0; width: 100%; }
+.surface-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.floor-editor .surface-grid button { padding: 4px 4px 6px; flex-direction: column; gap: 4px; font-size: 11px; }
+.surface-chip { display: block; width: 100%; height: 37px; overflow: hidden; border-radius: 5px; isolation: isolate; }
+.surface-chip canvas { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; }
+.surface-actions { display: flex; gap: 6px; }
+.floor-editor .surface-actions button { padding: 6px; gap: 4px; font-size: 11px; justify-content: center; }
+.surface-actions button:first-child { flex: 1; }
+.surface-actions svg { width: 15px; }
 .item-colors input { cursor: pointer; padding: 1px; background: #393b3f; width: 31px; height: 28px;
   border: 0; border-radius: 5px; }
 .plan-board [data-item] { cursor: grab; }
@@ -120,6 +129,8 @@
   .floor-editor .floor-details .tool-group { margin-block: 10px; padding-top: 10px; }
 }
 @media (max-width: 400px) {
+  .floor-tabs button { min-height: 32px; }
+  .floor-editor .floor-details { padding-inline: 12px; }
   .measure-tools button svg { display: none; }
   .measure-tools, .trace-tools { gap: 1px; }
   .plan-stage .measure-tools button, .plan-stage .trace-tools button { padding: 0 5px; font-size: 11px; }

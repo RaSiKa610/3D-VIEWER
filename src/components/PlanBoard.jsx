@@ -4,6 +4,8 @@ import { dragWall, snapPoint, wallLength, wallLimit } from "./floorEditing"
 import { placeItem } from "./furniture"
 import { FurnitureSymbol } from "./Furniture.jsx"
 import { dimension } from "./planMeasurements"
+import SurfaceDrawing from "./SurfaceDrawing"
+import { originalWall } from "./planFinishes"
 
 function Blueprint({ file, width, height }) {
   const image = useRef(null)
@@ -58,7 +60,7 @@ function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel,
 }
 
 export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit,
-  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced }) {
+  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
   const [hover, setHover] = useState(null)
@@ -95,7 +97,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     const matrix = svg.current.getScreenCTM().inverse()
     const point = position(event, matrix)
     const piece = event.target.closest("[data-item]")
-    if (!measuring && (placing || (piece && !draw))) {
+    if (!measuring && !materials && (placing || (piece && !draw))) {
       if (placing && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return
       const itemIndex = placing ? items.length : Number(piece.dataset.item)
       const item = placing ?? items[itemIndex]
@@ -108,6 +110,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     const tolerance = snapping ? Math.min(11 * matrix.a, size * 0.028) : 0
     const hit = trace ? null : event.target.closest("[data-wall]")
     const index = hit ? Number(hit.dataset.wall) : null
+    if (materials && hit) return materials.onPick(index)
     if (measuring && hit) return select(index)
     const end = Number(hit?.dataset.end) || 0
     if (draw && walls.length >= wallLimit) return
@@ -167,6 +170,10 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     }
     preview(null)
     if (canceled) return
+    if (materials) {
+      if (!g.moved) materials.onPick(undefined, g.from.x, g.from.y)
+      return
+    }
     if (trace) {
       const p = g.from
       if (g.moved || p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return
@@ -181,7 +188,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
 
   return (
     <div className="plan-board">
-      <svg ref={svg} className={draw || placing || trace ? "drawing" : measuring ? "measuring" : ""} aria-label="Editable floor plan"
+      <svg ref={svg} className={draw || placing || trace ? "drawing" : measuring || materials ? "measuring" : ""} aria-label="Editable floor plan"
         onPointerLeave={() => setHover(null)}
         viewBox={`${view.x * w - width / 2} ${view.y * h - height / 2} ${width} ${height}`}
         onPointerDown={start} onPointerMove={move} onPointerUp={event => finish(event)}
@@ -196,19 +203,22 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
         </defs>
         <rect width={w} height={h} fill="#1c2025" stroke="#47505a" strokeWidth={size / 900}/>
         <rect width={w} height={h} fill="url(#plan-grid)"/>
-        {showSource && plan.source && <Blueprint file={plan.source} width={w} height={h}/>}
+        {materials && <SurfaceDrawing materials={materials} width={w} height={h}/>}
+        {showSource && !materials && plan.source && <Blueprint file={plan.source} width={w} height={h}/>}
         {rooms?.map(({ rings }, i) => <path key={i} fillRule="evenodd" pointerEvents="none"
           fill={i % 2 ? "#6fc8be21" : "#79b2ed23"}
           d={rings.map(ring => "M" + ring.map(p => p.x + "," + p.y).join("L") + "Z").join("")}/>)}
-        {walls.map(({ x1, x2, y1, y2, thickness, opening }, i) => {
+        {walls.map(({ x1, x2, y1, y2, thickness, opening, finish }, i) => {
           const dx = (x2 - x1) * w, dy = (y2 - y1) * h
           const length = Math.hypot(dx, dy), weight = thickness * size
           const gap = (opening?.width ?? 0) * length
           const start = (opening?.center ?? 0) * length - gap / 2
           return (
             <g key={i} data-wall={i} className={selected === i ? "selected" : ""}
+              style={materials && { color: (finish ?? materials.surfaces.walls ?? originalWall).color }}
               transform={`translate(${x1 * w} ${y1 * h}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`}>
               <title>{"Wall " + (i + 1)}</title>
+              {materials?.target === "wall:" + i && <line x2={length} stroke="#ff8f49" strokeWidth={weight + 6 * pixel}/>}
               <path d={opening ? `M0 0 H${start} M${start + gap} 0 H${length}` : `M0 0 H${length}`}
                 strokeWidth={weight} stroke="currentColor" fill="none"/>
               {opening && <g transform={`translate(${start} 0)`} stroke="currentColor" fill="none" strokeWidth={Math.min(weight / 4, size / 350)}>
@@ -219,7 +229,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
             </g>
           )
         })}
-        <g pointerEvents={draw || measuring ? "none" : undefined} opacity={measuring ? 0.42 : 1}>
+        <g pointerEvents={draw || measuring || materials ? "none" : undefined} opacity={measuring || materials ? 0.42 : 1}>
           {items.map((item, index) => <FurnitureSymbol key={index} item={item} index={index}
             selected={furniture.active === index} plan={plan}/>)}
           {placing && hover && <FurnitureSymbol item={placeItem(plan, placing, hover)} plan={plan} preview/>}

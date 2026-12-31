@@ -1,6 +1,5 @@
 import { angleOf, catalog, itemScale } from "./furniture.js"
-import { planGeometry } from "./planGeometry.js"
-import { defaultHeight } from "./floorEditing.js"
+import { planGeometry, typicalWallHeight } from "./planGeometry.js"
 import { doorLayout } from "./openingParts.js"
 import { roomAt } from "./planFinishes.js"
 
@@ -36,8 +35,7 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
   const plan = { imageWidth, imageHeight }
   const { width, depth, boxes, openings } = planGeometry(walls, imageWidth, imageHeight)
   const unit = 500 / Math.max(imageWidth, imageHeight)
-  const heights = walls.map(w => (w.height ?? defaultHeight) * 500).sort((a, b) => a - b)
-  const typical = heights[Math.floor(heights.length / 2)] ?? 40
+  const typical = typicalWallHeight(walls)
   // Use a 1.6 m viewpoint on calibrated drawings, capped below the lintels
   // of layouts that still have the default estimated wall height.
   const eye = scale ? Math.min(typical * 0.64, 1.6 * unit / scale.metersPerPixel) : typical * 0.6

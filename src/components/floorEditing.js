@@ -3,6 +3,7 @@ import { validCalibration } from "./planMeasurements.js"
 import { outlineRoom, outlineLimit } from "./planRooms.js"
 import { plainPlan, readFinish, readSurfaces } from "./planFinishes.js"
 import { openingLimit, readOpenings, withOpenings } from "./wallOpenings.js"
+import { defaultLighting, readLighting } from "./floorLighting.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -76,15 +77,16 @@ export function dragWall(walls, index, end, from, to, plan, tolerance) {
   return result.some((item, i) => item !== walls[i] && wallLength(item, plan) < 1) ? walls : result
 }
 
-export function startHistory(walls, furniture = [], calibration = null, outlines = [], surfaces = plainPlan) {
-  return { past: [], walls, furniture, calibration, outlines, surfaces, future: [] }
+export function startHistory(walls, furniture = [], calibration = null, outlines = [], surfaces = plainPlan,
+  lighting = defaultLighting) {
+  return { past: [], walls, furniture, calibration, outlines, surfaces, lighting, future: [] }
 }
 
 export function editHistory(state, { type, walls = state.walls, furniture = state.furniture,
-  calibration = state.calibration, outlines = state.outlines, surfaces = state.surfaces, gesture }) {
+  calibration = state.calibration, outlines = state.outlines, surfaces = state.surfaces, lighting = state.lighting, gesture }) {
   const { past, future } = state
   const snapshot = { walls: state.walls, furniture: state.furniture, calibration: state.calibration,
-    outlines: state.outlines, surfaces: state.surfaces }
+    outlines: state.outlines, surfaces: state.surfaces, lighting: state.lighting }
   if (type === "undo") return !past.length ? state : {
     past: past.slice(0, -1), ...past.at(-1), future: [snapshot, ...future],
   }
@@ -92,23 +94,25 @@ export function editHistory(state, { type, walls = state.walls, furniture = stat
     past: [...past, snapshot], ...future[0], future: future.slice(1),
   }
   if (walls === state.walls && furniture === state.furniture && calibration === state.calibration &&
-      outlines === state.outlines && surfaces === state.surfaces) return state
+      outlines === state.outlines && surfaces === state.surfaces && lighting === state.lighting) return state
   const previous = gesture && gesture === state.gesture ? past : [...past.slice(-49), snapshot]
-  return { past: previous, walls, furniture, calibration, outlines, surfaces, future: [], gesture }
+  return { past: previous, walls, furniture, calibration, outlines, surfaces, lighting, future: [], gesture }
 }
 
 export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.calibration ?? null,
-  outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan) {
+  outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan, lighting = plan.lighting ?? defaultLighting) {
   const { imageWidth, imageHeight } = plan
   const multiple = walls.some(w => w.openings !== undefined)
-  const styled = multiple || surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(w => w.finish)
+  const lit = lighting !== defaultLighting
+  const styled = lit || multiple || surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(w => w.finish)
   const precise = styled || calibration || outlines.length > 0 || furniture.some(item => !Number.isInteger(item.scale))
   const data = { type: "bluaxoon-floor", version: precise ? 3 : furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
   if (precise) data.calibration = calibration
   if (styled) {
-    data.version = multiple ? 5 : 4
+    data.version = lit ? 6 : multiple ? 5 : 4
     data.surfaces = surfaces
   }
+  if (lit) data.lighting = lighting
   if (outlines.length) data.outlines = outlines
   if (precise || furniture.length) data.furniture = furniture
   return new Blob([JSON.stringify(data)], { type: "application/json" })
@@ -118,11 +122,12 @@ export async function readFloorPlan(file) {
   const valid = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
   try {
     if (file.size > 2 * 1024 * 1024) throw new Error()
-    const { type, version, imageWidth, imageHeight, walls, furniture, calibration, outlines, surfaces } = JSON.parse(await file.text())
+    const { type, version, imageWidth, imageHeight, walls, furniture, calibration, outlines, surfaces, lighting } = JSON.parse(await file.text())
     const plan = { imageWidth, imageHeight }
-    if (type !== "bluaxoon-floor" || ![1, 2, 3, 4, 5].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
+    if (type !== "bluaxoon-floor" || ![1, 2, 3, 4, 5, 6].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
         ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
     if (version >= 4) plan.surfaces = readSurfaces(surfaces)
+    if (version >= 6) plan.lighting = readLighting(lighting)
     if (version >= 3 && calibration !== null) {
       if (!validCalibration(calibration)) throw new Error()
       plan.calibration = { metersPerPixel: calibration.metersPerPixel, unit: calibration.unit }

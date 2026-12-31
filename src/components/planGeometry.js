@@ -2,6 +2,11 @@ import { defaultHeight } from "./floorEditing.js"
 import { openingOptions } from "./openingOptions.js"
 import { leftEdge, rightEdge, wallOpenings } from "./wallOpenings.js"
 
+export function typicalWallHeight(walls) {
+  const heights = walls.map(w => (w.height ?? defaultHeight) * 500).sort((a, b) => a - b)
+  return heights[Math.floor(heights.length / 2)] ?? 500 * defaultHeight
+}
+
 // Endpoints are fractions of each image axis. Thickness and height use
 // the longer side so the proportions stay consistent on rectangular plans.
 export function planGeometry(walls, imageWidth = 1, imageHeight = 1) {

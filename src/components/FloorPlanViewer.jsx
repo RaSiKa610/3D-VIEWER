@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useRef } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
-import { planGeometry, openingPreview } from "./planGeometry"
+import { planGeometry, openingPreview, typicalWallHeight } from "./planGeometry"
+import { defaultLighting } from "./floorLighting"
+import { createPlanLights } from "./planLights"
 import { createOpeningMeshes } from "./openingMeshes"
 import { angleOf, catalog, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
@@ -15,13 +17,15 @@ const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
-  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo }) {
+  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo,
+  lighting = defaultLighting, selectedLight, onLightPick }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
       <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
-        onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}/>
+        onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}
+        lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}/>
       {walking && <Suspense fallback={null}>
         <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}/>
       </Suspense>}
@@ -30,9 +34,11 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
-  materials: styles, bridge, walking, activeSlot }) {
+  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick }) {
   const mountRef = useRef(null)
   const update = useRef(null)
+  const illuminate = useRef(null)
+  const ceiling = useMemo(() => typicalWallHeight(walls), [walls])
 
   useEffect(() => {
     const el = mountRef.current
@@ -81,21 +87,14 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     controls.saveState()
 
     // ── Lighting ──────────────────────────────────────────────────────────────
-    const ambient = new THREE.HemisphereLight(0xfff9f1, 0xe3d6cb, 1.35)
-    scene.add(ambient)
-
-    const sun = new THREE.DirectionalLight(0xfff6e9, 2.05)
-    sun.target.position.set(centerX, 0, centerZ)
-    sun.position.set(centerX + 290, 530, centerZ + 230)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(1024, 1024)
-    sun.shadow.bias = -0.00015
-    sun.shadow.radius = 2
-    scene.add(sun, sun.target)
-
-    const fillLight = new THREE.DirectionalLight(0xe6efff, 0.65)
-    fillLight.position.set(-2, 1, -1)
-    scene.add(fillLight)
+    const lights = createPlanLights(scene, plan)
+    const { sun } = lights
+    let pickLight
+    illuminate.current = (settings, height, selected, walk, inspect, choose) => {
+      pickLight = choose
+      if (lights.update(settings, height, selected, walk, inspect)) renderer.shadowMap.needsUpdate = true
+      draw()
+    }
 
     // ── Grid / Floor ──────────────────────────────────────────────────────────
     const gridHelper = new THREE.GridHelper(750, 30, 0x333333, 0x222222)
@@ -154,14 +153,12 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         }
         controls.target.set(centerX, section ? section.openings[0].wallHeight / 2 : design.height * scale / 2, centerZ)
         camera.position.add(controls.target)
-        scene.background.set(0x27282b)
-        scene.fog ??= new THREE.Fog(scene.background)
+        scene.fog ??= new THREE.Fog(0x27282b)
         floor.scale.set(5000 / plan.width, 5000 / plan.depth, 1)
       } else {
         radius = planRadius
         controls.minDistance = 50
         controls.reset()
-        scene.background.set(0x111111)
         scene.fog = null
         floor.scale.setScalar(1)
       }
@@ -212,6 +209,13 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       const ray = new THREE.Raycaster()
       ray.setFromCamera({ x: (event.clientX - rect.left) / rect.width * 2 - 1,
         y: 1 - (event.clientY - rect.top) / rect.height * 2 }, camera)
+      if (pickLight) {
+        const index = lights.pick(ray)
+        if (index !== undefined) return pickLight(index)
+        const [hit] = ray.intersectObject(floor, false)
+        if (hit) pickLight(null, hit.point.x / plan.width, hit.point.z / plan.depth)
+        return
+      }
       const [hit] = ray.intersectObjects(pickSurface ? [...meshes, floor] : [...meshes, ...pickups], false)
       const wall = hit?.object.userData.walls?.[hit.instanceId]
       if (pickSurface) {
@@ -226,10 +230,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     // orbit target and zoom ratio separate from the eye-level camera.
     bridge.current = world => {
       const offset = camera.position.clone().sub(controls.target).divideScalar(homeDistance)
-      const background = scene.background.clone()
       controls.enabled = false
       gridHelper.visible = false
-      scene.background.set(0xc3d8e6)
       camera.near = Math.min(0.25, world.radius * 0.1)
       camera.fov = 75
       camera.updateProjectionMatrix()
@@ -249,7 +251,6 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         stop() {
           if (!update.current) return
           controls.enabled = true
-          scene.background.copy(background)
           gridHelper.visible = true
           camera.near = 1
           camera.fov = 60
@@ -283,6 +284,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
       bridge.current = null
+      illuminate.current = null
       update.current = null
       cancelAnimationFrame(pending)
       canvas.removeEventListener("pointerdown", down)
@@ -296,7 +298,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       gridHelper.dispose()
       floorGeo.dispose()
       floorMat.dispose()
-      sun.shadow.dispose()
+      lights.dispose()
       renderer.dispose()
       if (el.contains(renderer.domElement)) {
         el.removeChild(renderer.domElement)
@@ -307,6 +309,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   useEffect(() => {
     update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking, activeSlot)
   }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking, activeSlot])
+
+  useEffect(() => {
+    illuminate.current?.(lighting, ceiling, selectedLight, walking, inspecting, onLightPick)
+  }, [lighting, ceiling, selectedLight, walking, inspecting, onLightPick, imageWidth, imageHeight])
 
   return (
     <div

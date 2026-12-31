@@ -171,6 +171,20 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .export-dialog select { padding: 8px; border: 1px solid #414347; border-radius: 7px; background: #232427; }
 .export-dialog .light-select + p { font-size: 12px; margin-top: 7px; }
 .export-dialog .export-warning { color: #ffb382; }
+.turn-dialog { max-height: 92dvh; overflow-y: auto; }
+.turn-spec { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #ff986d; font-size: 13px; font-weight: 700; }
+.turn-spec span { margin-left: auto; color: #bfc2c8; font-weight: 500; }
+.turn-dialog .spread-control { margin-top: 12px; font-size: 14px; }
+.turn-dialog .toggle-row { margin-top: 14px; flex-wrap: wrap; }
+.turn-dialog .toggle-row button { display: flex; align-items: center; min-height: 40px; font-size: 13px;
+  font-weight: 650; border-radius: 8px; border: 1px solid #414347; }
+.turn-dialog button[aria-pressed=true] { color: #ff9763; border-color: #ad603c; background: #ff753417; }
+.turn-dialog .turn-note { font-size: 12px; color: var(--muted); }
+.turn-dialog .turn-warning { color: #ffb382; }
+.turn-dialog canvas,.turn-dialog video { margin-top: 15px; width: 100%; aspect-ratio: 16/9; border-radius: 9px; background: #101112; }
+.turn-dialog progress { width: 100%; accent-color: var(--orange); margin-top: 16px; }
+.turn-dialog .turn-file { overflow-wrap: anywhere; }
+.turn-dialog .project-actions a { flex: 1 0 auto; font-size: 14px; padding: 8px 13px; min-height: 43px; }
 .ar-dialog .ar-note { color: var(--muted); font-size: 12px; }
 .ar-dialog .project-actions a { flex: 1 0 auto; font-size: 14px; min-height: 43px; padding: 8px 13px; }
 .ar-quick::after { content: "View in AR"; }

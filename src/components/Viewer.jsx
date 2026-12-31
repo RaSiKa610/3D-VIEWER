@@ -10,13 +10,14 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, DoubleSide
 import { OBJLoader } from "three-stdlib"
 import {
   Box, Upload, ScanLine, Focus, Orbit, Lock, Unlock, Camera, RotateCcw, Play, Pause, X,
-  Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff, Columns2,
+  Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff, Columns2, Film,
 } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
 import useSurfaceMeasurement from "./useSurfaceMeasurement"
 import AnnotationTools from "./AnnotationTools"
 import ProjectTools from "./ProjectTools"
 import ExportModel from "./ExportModel"
+import TurntableDialog from "./TurntableDialog"
 import ARPreview from "./ARPreview"
 import ComparisonTools from "./ComparisonTools"
 import ComparisonScene from "./ComparisonScene"
@@ -37,7 +38,7 @@ import SceneLights from "./SceneLights"
 import LightingEditor from "./LightingEditor"
 import DisplaySlider from "./DisplaySlider"
 import { defaultLighting, backdropStyle } from "./lighting"
-import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
+import { Component, createRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { disposeUpload, viewerModel, setWireframe as applyWireframe } from "./modelUpload"
 import { loadHint } from "./modelFormats"
 import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, setPlayback, stopOrbit } from "./viewerControls"
@@ -78,7 +79,7 @@ class LoadBoundary extends Component {
 }
 
 function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, spread, axis,
-  sampleOffset, section, parts, edits, pins, overlay, parser, lighting, shadows }) {
+  sampleOffset, section, parts, edits, pins, overlay, parser, lighting, shadows, capture }) {
   const model = useMemo(() => viewerModel(object, parser), [object, parser])
   const { position, scale, stats } = model
   useEffect(() => { onModel(model) }, [onModel, model])
@@ -115,6 +116,9 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
   }, [plane, section, stats, invalidate])
 
   const frame = useRef()
+  const get = useThree(state => state.get)
+  useImperativeHandle(capture, () => ({ get, group: frame.current, plane, radius: stats.radius }),
+    [get, plane, stats])
   const plan = useRef(null)
   const expanded = spread !== null
   useLayoutEffect(() => {
@@ -293,6 +297,8 @@ function ReferenceModel({ comparison, update, lighting, shadows }) {
 function Viewer({ upload, onReset }) {
   const [model, setModel] = useState(null)
   const [inAR, setInAR] = useState(false)
+  const [turntable, setTurntable] = useState(false)
+  const capture = useRef(null)
   const [comparison, setComparison] = useState(null)
   const stats = model?.stats
   const cloud = stats?.meshCount === 0
@@ -326,7 +332,7 @@ function Viewer({ upload, onReset }) {
     if (draft && !draft.title) return [...labels, { ...draft, color: "#ff945f", title: "New label" }]
     return labels
   }, [showLabels, measure, labels, draft])
-  const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison || inAR
+  const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison || inAR || turntable
   const shadows = lighting.shadow > 0 && lighting.intensity > 0 && !section && !expanded && !inAR && !cloud
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
@@ -361,7 +367,7 @@ function Viewer({ upload, onReset }) {
     focusMesh(controlsRef.current, mesh)
   }
 
-  const blocked = !!draft || !!comparison || inAR
+  const blocked = !!draft || !!comparison || inAR || turntable
   const step = useCallback(direction => {
     if (blocked) return
     const next = stepHistory(history, direction)
@@ -526,8 +532,9 @@ function Viewer({ upload, onReset }) {
   const modelProps = {
     onModel: setModel, spread, axis, section, parts, edits, overlay, lighting, shadows,
     wireframe: comparison?.wireframe ?? wireframe,
-    selected: comparison ? null : measuredPart || selected, onSelect: comparison ? null : setSelected,
-    pins: comparison ? [] : pins, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
+    capture: turntable ? capture : null,
+    selected: comparison || turntable ? null : measuredPart || selected, onSelect: comparison ? null : setSelected,
+    pins: comparison || turntable ? [] : pins, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
   }
 
   return (
@@ -672,6 +679,11 @@ function Viewer({ upload, onReset }) {
         <div className="tool-group actions">
           {!cloud && <ExportModel upload={upload} model={model} edits={edits} sourceUnit={units.source}
             filtered={filtered} disabled={!stats || !!draft}/>}
+          <button disabled={!stats || !!fullyClipped || !!draft} aria-haspopup="dialog" onClick={() => setTurntable(true)}>
+            <Film/>360° video
+          </button>
+          {turntable && <TurntableDialog name={upload.name} capture={capture} lighting={lighting}
+            onClose={() => setTurntable(false)}/>}
           <button disabled={!stats || !!fullyClipped || !!draft} onClick={takeScreenshot}><Camera/>Screenshot</button>
           <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>
@@ -709,7 +721,7 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
 
-        {!comparison && pins.length > 0 && (
+        {!comparison && !turntable && pins.length > 0 && (
           <div className="pin-layer" ref={overlay}>
             <canvas aria-hidden="true"/>
             {pins.map(item => (
@@ -733,7 +745,7 @@ function Viewer({ upload, onReset }) {
             if (event.type === "click") setSelected(null)
           }}
           dpr={upload.geometry ? 1 : undefined}
-          frameloop={inAR || comparison || (upload.geometry && !autoRotate) ? "demand" : "always"}
+          frameloop={inAR || comparison || turntable || (upload.geometry && !autoRotate) ? "demand" : "always"}
           gl={{ preserveDrawingBuffer: true, toneMappingExposure: lighting.exposure / 100 }}
           shadows={shadows ? "percentage" : false}
           ref={canvasRef}
@@ -765,13 +777,13 @@ function Viewer({ upload, onReset }) {
                 lighting={lighting} shadows={shadows}/>
             </ComparisonScene>
           )}
-          {!comparison && measure && !surface && (
+          {!comparison && !turntable && measure && !surface && (
             <Suspense fallback={null}>
               <MeasurementMarks points={measure.points} label={label}/>
             </Suspense>
           )}
           <ViewerCamera controlsRef={controlsRef} request={view} stats={stats}
-            enabled={!locked && !comparison && !inAR} autoRotate={autoRotate && !inAR}/>
+            enabled={!locked && !comparison && !inAR && !turntable} autoRotate={autoRotate && !inAR && !turntable}/>
         </Canvas>
       </div>
 

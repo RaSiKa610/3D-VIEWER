@@ -61,6 +61,15 @@ Upload a PNG or JPEG of one overhead plan (up to 15 MB, 24 megapixels). Use a st
 
 The 3D view preserves the source aspect ratio and uses stroke widths for relative wall thickness. A clean gap stays open. Wall height is assumed, and units are relative. The extractor cannot infer real-world dimensions, classify doors and windows, or reliably distinguish all furniture and annotations. Crop out titles and other plans for best results. Check the overlay before relying on the layout.
 
+### Edit a floor plan
+
+After detection choose **Edit 2D**, or open **Try sample plan** on the upload page. Toggle **Show blueprint** to trace the original image. The original detection thumbnail stays unchanged for comparison.
+
+* Drag with **Draw wall** to add a segment. Select a wall and drag its line to move it or its endpoints to resize it. **Snap** aligns new endpoints with nearby walls and keeps shared corners together. Switch it off to detach a corner. Zoom with the wheel or buttons and pan by dragging empty space when zoomed in.
+* Select a wall in 2D, in 3D or from the wall list. Adjust thickness and height in relative image pixels. Each wall segment can have one door or window opening with adjustable width and position. Openings are manual and proportional to the wall. Use separate segments for multiple openings.
+* On desktop, the small interactive 3D preview updates during edits. Choose **3D view** for the full model on any screen. Use **Delete**, **Undo**, **Redo** or **Reset layout** to correct edits. Undo and redo support Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z.
+* **Save plan** downloads a local JSON file containing dimensions and wall geometry, including openings. The source image and undo history stay out of the file. Use **Open saved plan** on the upload page to resume without sending it to the server. Save before leaving or refreshing the editor.
+
 ---
 
 ## 🏗️ Architecture & Data Flow

@@ -1,0 +1,132 @@
+export const wallLimit = 1500
+export const defaultHeight = 0.08
+
+export function wallLength(wall, plan) {
+  return Math.hypot((wall.x2 - wall.x1) * plan.imageWidth, (wall.y2 - wall.y1) * plan.imageHeight)
+}
+
+const clamp = (v, low = 0, high = 1) => Math.max(low, Math.min(high, v))
+export const endpoint = (wall, end) => ({ x: wall["x" + end], y: wall["y" + end] })
+
+export function snapPoint(point, plan, walls, tolerance, anchor, skip) {
+  const { imageWidth: w, imageHeight: h } = plan
+  const x = clamp(point.x), y = clamp(point.y)
+  if (!tolerance) return { x, y }
+  // Vertices take priority over projections onto the nearest wall.
+  let best, distance = tolerance
+  for (const wall of walls) {
+    if (wall === skip) continue
+    for (const end of [1, 2]) {
+      const p = endpoint(wall, end)
+      const d = Math.hypot((x - p.x) * w, (y - p.y) * h)
+      if (d < distance) { best = p; distance = d }
+    }
+  }
+  if (best) return best
+  let px = x, py = y
+  if (anchor) {
+    const dx = Math.abs(x - anchor.x) * w, dy = Math.abs(y - anchor.y) * h
+    if (dx < Math.min(dy, tolerance)) px = anchor.x
+    else if (dy < tolerance) py = anchor.y
+  }
+  for (const wall of walls) {
+    if (wall === skip) continue
+    const dx = (wall.x2 - wall.x1) * w, dy = (wall.y2 - wall.y1) * h
+    const t = clamp(((px - wall.x1) * w * dx + (py - wall.y1) * h * dy) / (dx * dx + dy * dy))
+    const p = { x: wall.x1 + t * dx / w, y: wall.y1 + t * dy / h }
+    const d = Math.hypot((px - p.x) * w, (py - p.y) * h)
+    if (d < distance) { best = p; distance = d }
+  }
+  return best ?? { x: px, y: py }
+}
+
+export function dragWall(walls, index, end, from, to, plan, tolerance) {
+  const wall = walls[index]
+  let moved
+  if (end) {
+    const point = snapPoint(to, plan, walls, tolerance, endpoint(wall, 3 - end), wall)
+    moved = { ...wall, ["x" + end]: point.x, ["y" + end]: point.y }
+  } else {
+    const dx = clamp(to.x - from.x, -Math.min(wall.x1, wall.x2), 1 - Math.max(wall.x1, wall.x2))
+    const dy = clamp(to.y - from.y, -Math.min(wall.y1, wall.y2), 1 - Math.max(wall.y1, wall.y2))
+    moved = { ...wall, x1: clamp(wall.x1 + dx), x2: clamp(wall.x2 + dx), y1: clamp(wall.y1 + dy), y2: clamp(wall.y2 + dy) }
+  }
+  // Work from the pointer-down snapshot to avoid accumulating rounding errors.
+  const result = walls.map((other, i) => {
+    if (i === index) return moved
+    if (!tolerance) return other
+    let next = other
+    for (const a of end ? [end] : [1, 2]) {
+      for (const b of [1, 2]) {
+        const dx = (wall["x" + a] - other["x" + b]) * plan.imageWidth
+        const dy = (wall["y" + a] - other["y" + b]) * plan.imageHeight
+        if (Math.hypot(dx, dy) < 0.5) {
+          next = { ...next, ["x" + b]: moved["x" + a], ["y" + b]: moved["y" + a] }
+        }
+      }
+    }
+    return next
+  })
+  return result.some((item, i) => item !== walls[i] && wallLength(item, plan) < 1) ? walls : result
+}
+
+export function startHistory(walls) {
+  return { past: [], walls, future: [] }
+}
+
+export function editHistory(state, { type, walls, gesture }) {
+  const { past, future } = state
+  if (type === "undo") return !past.length ? state : {
+    past: past.slice(0, -1), walls: past.at(-1), future: [state.walls, ...future],
+  }
+  if (type === "redo") return !future.length ? state : {
+    past: [...past, state.walls], walls: future[0], future: future.slice(1),
+  }
+  if (walls === state.walls) return state
+  const previous = gesture && gesture === state.gesture ? past : [...past.slice(-49), state.walls]
+  return { past: previous, walls, future: [], gesture }
+}
+
+export function saveFloorPlan({ imageWidth, imageHeight }, walls) {
+  const data = { type: "bluaxoon-floor", version: 1, imageWidth, imageHeight, walls }
+  return new Blob([JSON.stringify(data)], { type: "application/json" })
+}
+
+export async function readFloorPlan(file) {
+  const valid = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error()
+    const { type, version, imageWidth, imageHeight, walls } = JSON.parse(await file.text())
+    const plan = { imageWidth, imageHeight }
+    if (type !== "bluaxoon-floor" || version !== 1 || !Array.isArray(walls) || walls.length > wallLimit ||
+        ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
+    plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening }) => {
+      const wall = { x1, x2, y1, y2, thickness, height }
+      if (![x1,x2,y1,y2].every(n => valid(n, 0, 1)) || !wallLength(wall, plan) ||
+          !valid(thickness, 0.000001, 1) || !valid(height, 0.005, 0.5)) throw new Error()
+      if (opening) {
+        const { kind, width, center } = opening
+        if (!["door", "window"].includes(kind) || !valid(width, 0.05, 0.9) ||
+            !valid(center, width / 2, 1 - width / 2)) throw new Error()
+        wall.opening = { kind, width, center }
+      }
+      return wall
+    })
+    return plan
+  } catch {
+    throw new Error("Choose a valid Bluaxoon floor plan JSON file.")
+  }
+}
+
+export const samplePlan = {
+  imageWidth: 1000, imageHeight: 700,
+  walls: [
+    [100, 85, 550, 85, "window"], [550, 85, 900, 85], [900, 85, 900, 380, "window"],
+    [900, 380, 900, 615], [900, 615, 550, 615, "window"], [550, 615, 100, 615, "door"],
+    [100, 615, 100, 85, "window"], [550, 85, 550, 380, "door"],
+    [550, 380, 550, 615, "door"], [550, 380, 900, 380],
+  ].map(([x1, y1, x2, y2, kind], i) => ({
+    x1: x1 / 1000, x2: x2 / 1000, y1: y1 / 700, y2: y2 / 700, thickness: i < 7 ? 0.018 : 0.012,
+    ...(kind && { opening: { kind, center: 0.5, width: kind === "door" ? 0.26 : 0.42 } }),
+  })),
+}

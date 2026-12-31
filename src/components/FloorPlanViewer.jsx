@@ -7,23 +7,24 @@ import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1 }) {
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect }) {
   const plan = { walls, imageWidth, imageHeight }
   return (
     <WebGLGuard plan={plan}>
-      <FloorPlanScene {...plan} />
+      <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} />
     </WebGLGuard>
   )
 }
 
-function FloorPlanScene({ walls, imageWidth, imageHeight }) {
+function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) {
   const mountRef = useRef(null)
+  const update = useRef(null)
 
   useEffect(() => {
     const el = mountRef.current
     if (!el) return
 
-    const plan = planGeometry(walls, imageWidth, imageHeight)
+    const plan = planGeometry([], imageWidth, imageHeight)
     const centerX = plan.width / 2
     const centerZ = plan.depth / 2
     const width  = el.clientWidth  || window.innerWidth
@@ -55,8 +56,6 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
     // ── Controls ──────────────────────────────────────────────────────────────
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.target.set(centerX, WALL_HEIGHT / 2, centerZ)
-    controls.enableDamping = true
-    controls.dampingFactor = 0.06
     controls.minDistance = 50
     controls.maxDistance = Math.max(2000, homeDistance * 1.5)
     camera.far = controls.maxDistance + 1000
@@ -95,27 +94,67 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
 
     // ── Wall material ─────────────────────────────────────────────────────────
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0xff7942,
+      color: 0xffffff,
       roughness: 0.45,
       metalness: 0.05,
-      emissive: 0x993208,
-      emissiveIntensity: 0.3,
     })
 
     // ── Build wall meshes ─────────────────────────────────────────────────────
     const wallGeo = new THREE.BoxGeometry(1, 1, 1)
-    const meshes = new THREE.InstancedMesh(wallGeo, wallMat, plan.boxes.length)
+    const normal = new THREE.Color(0xff7942)
+    const accent = new THREE.Color(0x52cfec)
+    let meshes, boxes, select, start
     const transform = new THREE.Object3D()
-    plan.boxes.forEach(({ x, z, length, angle, thickness }, index) => {
-      transform.position.set(x, WALL_HEIGHT / 2, z)
-      transform.rotation.y = angle
-      transform.scale.set(length, WALL_HEIGHT, thickness)
-      transform.updateMatrix()
-      meshes.setMatrixAt(index, transform.matrix)
-    })
-    meshes.castShadow = true
-    meshes.receiveShadow = true
-    scene.add(meshes)
+    let pending = 0
+    function draw() {
+      if (pending) return
+      pending = requestAnimationFrame(() => {
+        pending = 0
+        renderer.render(scene, camera)
+      })
+    }
+    controls.addEventListener("change", draw)
+    update.current = (items, active, choose) => {
+      boxes = planGeometry(items, imageWidth, imageHeight).boxes
+      select = choose
+      if (!meshes || boxes.length > meshes.instanceMatrix.count) {
+        if (meshes) {
+          scene.remove(meshes)
+          meshes.dispose()
+        }
+        meshes = new THREE.InstancedMesh(wallGeo, wallMat, Math.max(32, boxes.length * 2))
+        meshes.castShadow = true
+        meshes.receiveShadow = true
+        scene.add(meshes)
+      }
+      meshes.count = boxes.length
+      boxes.forEach((box, i) => {
+        transform.position.set(box.x, box.y, box.z)
+        transform.rotation.y = box.angle
+        transform.scale.set(box.length, box.height, box.thickness)
+        transform.updateMatrix()
+        meshes.setMatrixAt(i, transform.matrix)
+        meshes.setColorAt(i, box.index === active ? accent : normal)
+      })
+      meshes.instanceMatrix.needsUpdate = true
+      if (meshes.instanceColor) meshes.instanceColor.needsUpdate = true
+      meshes.boundingSphere = null
+      draw()
+    }
+    const canvas = renderer.domElement
+    const down = event => { start = event }
+    function pick(event) {
+      if (!start || start.button !== 0 || start.pointerId !== event.pointerId ||
+          Math.hypot(start.clientX - event.clientX, start.clientY - event.clientY) > 4) return
+      const rect = canvas.getBoundingClientRect()
+      const ray = new THREE.Raycaster()
+      ray.setFromCamera({ x: (event.clientX - rect.left) / rect.width * 2 - 1,
+        y: 1 - (event.clientY - rect.top) / rect.height * 2 }, camera)
+      const [hit] = ray.intersectObject(meshes, false)
+      select?.(hit ? boxes[hit.instanceId].index : null)
+    }
+    canvas.addEventListener("pointerdown", down)
+    canvas.addEventListener("pointerup", pick)
 
     // ── Handle window resize ──────────────────────────────────────────────────
     const onResize = () => {
@@ -130,25 +169,21 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
       camera.position.sub(controls.target).setLength(homeDistance * zoomRatio).add(controls.target)
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
+      draw()
     }
     const resize = new ResizeObserver(onResize)
     resize.observe(el)
 
-    // ── Render loop ───────────────────────────────────────────────────────────
-    let animId
-    const animate = () => {
-      animId = requestAnimationFrame(animate)
-      controls.update()
-      renderer.render(scene, camera)
-    }
-    animate()
-
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
-      cancelAnimationFrame(animId)
+      update.current = null
+      cancelAnimationFrame(pending)
+      canvas.removeEventListener("pointerdown", down)
+      canvas.removeEventListener("pointerup", pick)
+      controls.removeEventListener("change", draw)
       resize.disconnect()
       controls.dispose()
-      meshes.dispose()
+      meshes?.dispose()
       wallGeo.dispose()
       wallMat.dispose()
       gridHelper.dispose()
@@ -160,7 +195,11 @@ function FloorPlanScene({ walls, imageWidth, imageHeight }) {
         el.removeChild(renderer.domElement)
       }
     }
-  }, [walls, imageWidth, imageHeight])
+  }, [imageWidth, imageHeight])
+
+  useEffect(() => {
+    update.current?.(walls, selected, onSelect)
+  }, [walls, selected, onSelect, imageWidth, imageHeight])
 
   return (
     <div

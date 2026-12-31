@@ -1,0 +1,62 @@
+.floor-editor { position: relative; background: #111315; --rail: 302px; }
+.floor-editor .floor-details { gap: 16px; }
+.floor-editor .sidebar-header span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.floor-editor .floor-scene { position: absolute; inset: 0 0 0 var(--rail); background: #111; }
+.floor-editor.editing .floor-scene { position: relative; inset: auto; flex: none; height: 164px;
+  border: 1px solid var(--line); border-radius: 12px; }
+.floor-editor .live-3d { position: absolute; top: 9px; left: 10px; color: var(--muted);
+  font-size: 11px; font-weight: 650; pointer-events: none; }
+.floor-editor .floor-details .tool-group { grid-template-columns: minmax(0,1fr); padding-top: 14px; }
+.floor-editor .floor-details p { font-size: 12px; line-height: 1.55; }
+.floor-editor .wall-settings select { width: 100%; }
+.floor-editor .wall-settings .remove-wall { color: #ffac92; }
+.wall-settings .toggle-row button { padding-inline: 4px; font-size: 12px; }
+.plan-options label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.plan-options input { accent-color: var(--orange); }
+.floor-editor .floor-details>.secondary-btn { font-size: 13px; min-height: 40px; width: 100%; }
+.plan-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex;
+  flex-direction: column; pointer-events: none; }
+.editing .plan-stage { pointer-events: auto; background: #121416; }
+.plan-bar,.plan-switch,.plan-history,.plan-tools,.plan-zoom { display: flex; gap: 4px; align-items: center; }
+.plan-bar { padding: 16px 20px 0; justify-content: space-between; }
+.plan-switch,.plan-history,.plan-tools,.plan-zoom { background: #1c1e21f7; border: 1px solid #363a3f;
+  padding: 4px; border-radius: 11px; box-shadow: 0 3px 12px #0002; pointer-events: auto; }
+.plan-stage button { display: inline-flex; gap: 7px; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 650; height: 35px; min-width: 35px; border-radius: 7px; color: #cacdd2; }
+.plan-stage button:hover:enabled { background: #ffffff12; color: white; }
+.plan-stage button[aria-pressed=true] { color: #ff9964; background: #ff773421; }
+.plan-stage .plan-switch button[aria-pressed=true] { color: #161719; background: var(--orange); }
+.plan-switch button,.plan-tools button { padding-inline: 12px; }
+.plan-tools { align-self: center; margin-top: -45px; }
+.plan-stage svg.lucide { width: 16px; height: 16px; }
+.plan-board { flex: 1; min-height: 0; overflow: hidden; position: relative; margin: 10px 16px 0; }
+.plan-board>svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
+.plan-board image { image-orientation: none; }
+.plan-board [data-wall] { cursor: move; color: #89c6ea; }
+.plan-board [data-wall]:hover { color: #e8f4ff; }
+.plan-board [data-wall].selected { color: var(--orange); }
+.plan-board circle[data-end] { cursor: crosshair; fill: white; stroke: var(--orange); }
+.plan-board svg.drawing,.plan-board svg.drawing * { cursor: crosshair; }
+.plan-zoom { position: absolute; right: 2px; bottom: 4px; }
+.plan-zoom span { font-size: 12px; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+.plan-hint { font-size: 13px; color: var(--muted); text-align: center; padding: 9px 18px 16px; }
+.floor-samples { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+.floor-samples .secondary-btn { font-size: 13px; min-height: 42px; }
+@media (max-width: 1190px) {
+  .plan-tools { margin-top: 8px; }
+}
+@media (max-width: 880px) {
+  .floor-editor .floor-scene { inset: 0 0 35% 0; }
+  .floor-editor.editing .floor-scene { display: none; }
+  .plan-bar { padding: 8px 10px 0; }
+  .plan-board { margin: 2px 6px 0; }
+  .plan-hint { font-size: 11px; padding: 5px 8px 9px; }
+  .plan-stage button { height: 30px; min-width: 30px; font-size: 12px; gap: 5px; }
+  .plan-switch button,.plan-tools button { padding-inline: 8px; }
+  .floor-editor .floor-details { padding-block: 11px; }
+  .floor-editor .floor-details .tool-group { margin-block: 10px; padding-top: 10px; }
+}
+@media (max-width: 400px) {
+  .plan-switch button svg { display: none; }
+  .plan-tools button { padding-inline: 6px; }
+}

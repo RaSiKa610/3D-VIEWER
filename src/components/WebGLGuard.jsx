@@ -5,9 +5,13 @@ function PlanDrawing({ walls, imageWidth, imageHeight }) {
   const scale = Math.max(imageWidth, imageHeight)
   return (
     <svg className="plan-drawing" viewBox={`0 0 ${imageWidth} ${imageHeight}`}
-      role="img" aria-label="Top view of detected walls">
+      role="img" aria-label="Top view of floor plan">
       {walls.map((wall, index) => (
         <line key={index}
+          pathLength="1" strokeLinecap="butt"
+          strokeDasharray={wall.opening
+            ? [wall.opening.center - wall.opening.width / 2, wall.opening.width, 1, 0].join(" ")
+            : undefined}
           x1={wall.x1 * imageWidth} y1={wall.y1 * imageHeight}
           x2={wall.x2 * imageWidth} y2={wall.y2 * imageHeight}
           strokeWidth={Math.max(wall.thickness || 0, 0.003) * scale}

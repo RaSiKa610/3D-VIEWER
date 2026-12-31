@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { useNavigate, useOutletContext } from "react-router-dom"
+import { Link, useNavigate, useOutletContext } from "react-router-dom"
+import { readFloorPlan } from "../components/floorEditing"
 import { DraftingCompass, Upload, ScanLine, ShieldCheck, X } from "lucide-react"
 
 // Use this website's origin unless the API is deliberately hosted separately.
@@ -13,6 +14,7 @@ function FloorPlanUpload() {
   const { setPlan } = useOutletContext()
   const request = useRef(null)
   const input = useRef(null)
+  const saved = useRef(null)
   const [dragging, setDragging] = useState(false)
 
   function choose(image) {
@@ -58,7 +60,7 @@ function FloorPlanUpload() {
         return
       }
 
-      setPlan(data)
+      setPlan({ ...data, source: file })
       navigate("/floor-view")
     } catch (err) {
       if (controller.signal.aborted) return
@@ -94,6 +96,21 @@ function FloorPlanUpload() {
           onClick={() => { setFile(null); setError(null) }}><X/></button>
       </div>}
       <div className="import-note"><span><ShieldCheck/>Processed on the server without saving your image.</span></div>
+      {!loading && <div className="floor-samples">
+        <Link className="secondary-btn" to="/floor-view?sample=studio"><DraftingCompass/>Try sample plan</Link>
+        <button className="secondary-btn" onClick={() => saved.current.click()}>Open saved plan</button>
+        <input hidden type="file" accept=".json" ref={saved} onChange={async event => {
+          const project = event.target.files[0]
+          event.target.value = ""
+          if (!project) return
+          try {
+            setPlan(await readFloorPlan(project))
+            navigate("/floor-view")
+          } catch (err) {
+            setError(err.message)
+          }
+        }}/>
+      </div>}
     </section>
   )
 }

@@ -2,6 +2,7 @@ import { readFurniture } from "./furniture.js"
 import { validCalibration } from "./planMeasurements.js"
 import { outlineRoom, outlineLimit } from "./planRooms.js"
 import { plainPlan, readFinish, readSurfaces } from "./planFinishes.js"
+import { readOptions } from "./openingOptions.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -143,6 +144,7 @@ export async function readFloorPlan(file) {
         if (!["door", "window"].includes(kind) || !valid(width, 0.05, 0.9) ||
             !valid(center, width / 2, 1 - width / 2)) throw new Error()
         wall.opening = { kind, width, center }
+        if (opening.details !== undefined) wall.opening.details = readOptions(kind, opening.details)
       }
       return wall
     })

@@ -24,7 +24,11 @@
 .item-grid svg { width: 68px; height: 32px; }
 .furnishings .toggle-row button { min-height: 36px; padding: 5px 3px; font-size: 12px; }
 .furnishings .remove-wall { color: #ffa784; }
-.furnishings button.inspect-piece { justify-content: center; color: #ffad81; }
+.floor-editor button.inspect-piece { justify-content: center; color: #ffad81; }
+.opening-settings { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.frame-finishes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.wall-settings .frame-finishes button { flex-direction: column; padding: 6px 2px; gap: 4px; font-size: 10px; }
+.frame-finishes span { width: 80%; height: 18px; border-radius: 4px; border: 1px solid #ffffff26; }
 .plan-stage button.exit-inspection { pointer-events: auto; align-self: center; position: absolute;
   bottom: 16px; padding: 0 14px; background: #1c1e21; border: 1px solid #55565a; }
 .plan-stage button.exit-inspection:hover:enabled { background: #2d2f33; }

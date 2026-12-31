@@ -5,6 +5,8 @@ import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, Penci
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
+import OpeningControls from "../components/OpeningControls"
+import { openingOptions } from "../components/openingOptions"
 import { plainPlan, paint, preset, locateFinishes, roomAt, roomLimit } from "../components/planFinishes"
 import { FurniturePanel } from "../components/Furniture.jsx"
 import { catalog, itemLimit, placeItem, sampleFurniture } from "../components/furniture"
@@ -15,42 +17,41 @@ import { cornerLimit, outlineLimit, outlineRoom, planRooms } from "../components
 import { defaultHeight, editHistory, samplePlan, saveFloorPlan, startHistory, wallLength, wallLimit } from "../components/floorEditing"
 import "./floorEditor.css"
 
-function WallSettings({ plan, walls, selected, select, change, remove, scale }) {
+function WallSettings({ plan, walls, selected, select, change, remove, scale, inspecting, inspect }) {
   const wall = walls[selected]
   const size = Math.max(plan.imageWidth, plan.imageHeight)
   const gesture = useRef(null)
   const patch = value => change({ ...wall, ...value }, gesture.current)
   const opening = wall?.opening
+  const options = opening && openingOptions(opening)
+  const openingHeight = options && (options.top - (options.sill ?? 0)) / 100 * (wall.height ?? defaultHeight) * size
   return (
     <div className="tool-group wall-settings" onPointerDown={e => {
       if (e.target.type === "range") gesture.current = Symbol()
     }} onPointerUp={() => { gesture.current = null }} onPointerCancel={() => { gesture.current = null }}>
       <h2>Wall properties</h2>
-      <WallPicker {...{ walls, plan, selected, select, scale }}/>
+      <WallPicker {...{ walls, plan, selected, select, scale }} showOpenings/>
       {wall ? <>
         {scale && <p>Thickness {dimension(wall.thickness * size, scale)} · Height {dimension((wall.height ?? defaultHeight) * size, scale)}
-          {opening && " · Opening " + dimension(opening.width * wallLength(wall, plan), scale)}</p>}
+          {opening && " · Opening " + dimension(opening.width * wallLength(wall, plan), scale) + " × " + dimension(openingHeight, scale)}</p>}
+        <div className="toggle-row" role="group" aria-label="Opening">
+          {["solid", "door", "window"].map(kind => (
+            <button key={kind} aria-pressed={(opening?.kind ?? "solid") === kind} onClick={() => {
+              if ((opening?.kind ?? "solid") === kind) return
+              const doorWidth = 0.4 * (wall.height ?? defaultHeight) * size / wallLength(wall, plan)
+              const width = kind === "door" ? Math.max(5, Math.min(90, Math.round(doorWidth * 100))) / 100 : 0.3
+              patch({ opening: kind === "solid" ? undefined : {
+                center: opening?.center ?? 0.5, width: opening?.width ?? width, kind,
+              } })
+            }}>{kind[0].toUpperCase() + kind.slice(1)}</button>
+          ))}
+        </div>
+        {opening && <OpeningControls {...{ opening, inspect, inspecting }} update={value => patch({ opening: value })}/>}
         <DisplaySlider label="Thickness" unit=" px" min={1} max={Math.ceil(size * Math.max(0.07, wall.thickness))}
           value={Math.max(1, Math.round(wall.thickness * size))} onChange={value => patch({ thickness: value / size })}/>
         <DisplaySlider label="Height" unit=" px" min={Math.max(1, Math.ceil(size * 0.01))}
           max={Math.ceil(size * Math.max(0.2, wall.height ?? defaultHeight))}
           value={Math.round((wall.height ?? defaultHeight) * size)} onChange={value => patch({ height: value / size })}/>
-        <div className="toggle-row" role="group" aria-label="Opening">
-          {["solid", "door", "window"].map(kind => (
-            <button key={kind} aria-pressed={(opening?.kind ?? "solid") === kind} onClick={() => {
-              if ((opening?.kind ?? "solid") === kind) return
-              patch({ opening: kind === "solid" ? undefined : { center: 0.5, width: 0.3, ...opening, kind } })
-            }}>{kind[0].toUpperCase() + kind.slice(1)}</button>
-          ))}
-        </div>
-        {opening && <>
-          <DisplaySlider label="Opening width" min={5} max={90} value={Math.round(opening.width * 100)}
-            onChange={value => patch({ opening: { ...opening, width: value / 100,
-              center: Math.max(value / 200, Math.min(1 - value / 200, opening.center)) } })}/>
-          <DisplaySlider label="Opening position" min={Math.ceil(opening.width * 50)}
-            max={100 - Math.ceil(opening.width * 50)} value={Math.round(opening.center * 100)}
-            onChange={value => patch({ opening: { ...opening, center: value / 100 } })}/>
-        </>}
         <button className="remove-wall" onClick={remove}><Trash2/>Delete wall</button>
       </> : <p>Select a wall in either view to change its height, thickness or opening.</p>}
     </div>
@@ -68,19 +69,34 @@ const styledPlan = {
   ] },
 }
 
+const openingPlan = {
+  ...styledPlan,
+  walls: styledPlan.walls.map((wall, i) => {
+    const result = { ...wall, height: 0.13 }
+    const opening = wall.opening
+    if (!opening) return result
+    const details = opening.kind === "door"
+      ? { angle: i === 5 ? 32 : 0, side: "front", style: i === 7 ? "glazed" : "panel" }
+      : { style: i === 4 ? "sliding" : i === 2 ? "picture" : "grid", finish: i === 0 ? "charcoal" : "white" }
+    const width = opening.kind === "door" ? 60 / wallLength(wall, samplePlan) : opening.width
+    return { ...result, opening: { ...opening, width, details } }
+  }),
+}
+
 function Editor({ plan, demo }) {
+  const showOpenings = plan === openingPlan
   const originalSurfaces = plan.surfaces ?? plainPlan
   const [editing, setEditing] = useState(!plan.surfaces && (demo || !plan.previewPng))
   const [draw, setDraw] = useState(false)
   const [snapping, setSnapping] = useState(true)
   const [source, setSource] = useState(true)
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState(showOpenings ? 5 : null)
   const originalItems = plan.furniture ?? empty
   const originalOutlines = plan.outlines ?? empty
   const [history, dispatch] = useReducer(editHistory, plan, initial =>
     startHistory(initial.walls, initial.furniture ?? empty, initial.calibration, initial.outlines ?? empty, initial.surfaces))
   const scale = history.calibration
-  const [panel, setPanel] = useState(plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
+  const [panel, setPanel] = useState(showOpenings ? "walls" : plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
   const measuring = panel === "measure"
   const painting = panel === "materials"
   const [surface, setSurface] = useState("floor")
@@ -119,7 +135,7 @@ function Editor({ plan, demo }) {
     setAreas(true)
   }
   const [activeItem, setActiveItem] = useState(null)
-  const [inspecting, setInspecting] = useState(false)
+  const [inspecting, setInspecting] = useState(showOpenings)
   const [placing, setPlacing] = useState(null)
   const [itemPreview, setItemPreview] = useState(null)
   const items = itemPreview ? history.furniture.map((item, i) => i === activeItem ? itemPreview : item) : history.furniture
@@ -177,10 +193,13 @@ function Editor({ plan, demo }) {
     if (selected !== null) commit(walls.filter((_, i) => i !== selected))
   }
 
-  function step(type) {
+  const step = useCallback(type => {
+    const next = type === "undo" ? history.past.at(-1) : history.future[0]
+    if (!next) return
     dispatch({ type })
+    if (inspecting && next.walls.length === history.walls.length && next.walls[selected]?.opening) return
     select(null)
-  }
+  }, [history, inspecting, selected, select])
 
   useEffect(() => {
     function shortcut(e) {
@@ -197,7 +216,7 @@ function Editor({ plan, demo }) {
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) {
         e.preventDefault()
         const type = key === "y" || e.shiftKey ? "redo" : "undo"
-        dispatch({ type })
+        return step(type)
       } else if (key === "delete" && activeItem !== null) {
         return removeItem()
       } else if (key === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && (placing || activeItem !== null)) {
@@ -213,7 +232,7 @@ function Editor({ plan, demo }) {
     }
     window.addEventListener("keydown", shortcut)
     return () => window.removeEventListener("keydown", shortcut)
-  }, [selected, select, history, preview, activeItem, placing, itemPreview, changeItem, removeItem, measuring, trace])
+  }, [selected, select, history, preview, activeItem, placing, itemPreview, changeItem, removeItem, measuring, trace, step])
 
   function download() {
     const link = document.createElement("a")
@@ -248,7 +267,7 @@ function Editor({ plan, demo }) {
             setEditing(false)
           }}><PaintRoller/>Materials</button>
         </div>
-        {!editing && panel === "walls" && plan.previewPng && <figure>
+        {!editing && !inspecting && panel === "walls" && plan.previewPng && <figure>
           <figcaption>Original detection</figcaption>
           <img src={`data:image/png;base64,${plan.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
@@ -259,8 +278,13 @@ function Editor({ plan, demo }) {
           : panel === "furniture" ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
           inspecting={inspecting} inspect={() => { setEditing(false); setInspecting(!inspecting) }}
           onPlace={beginPlacement} change={changeItem} remove={removeItem} editing={editing}/>
-          : <WallSettings plan={plan} scale={scale} walls={walls} selected={selected} select={select} remove={remove}
-            change={(wall, gesture) => commit(walls.map((item, i) => i === selected ? wall : item), selected, gesture)}/>}
+          : <WallSettings plan={plan} scale={scale} walls={walls} selected={selected} remove={remove}
+            inspecting={inspecting} inspect={() => { setEditing(false); setInspecting(!inspecting) }}
+            select={i => inspecting && walls[i]?.opening ? setSelected(i) : select(i)}
+            change={(wall, gesture) => {
+              if (!wall.opening) setInspecting(false)
+              dispatch({ walls: walls.map((item, i) => i === selected ? wall : item), gesture })
+            }}/>}
         <div className="tool-group plan-options">
           <h2>Drawing</h2>
           {editing && !painting && plan.source && <label>
@@ -348,7 +372,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "studio" ? samplePlan : sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
+  const demo = sample === "openings" ? openingPlan : sample === "studio" ? samplePlan :
+    sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
   return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo}/>
 }

@@ -96,6 +96,10 @@ function woodGrain(x, y) {
   return 233 + 10 * Math.sin(grain) + 7 * Math.sin(grain * 3) + 5 * Math.sin(57 * v + u)
 }
 
+export function woodTexture() {
+  return texture(128, woodGrain)
+}
+
 function weave(x, y) {
   return 218 + ((13 * x + 7 * y + 5 * x * y) % 23) + 14 * ((x + y) % 2)
 }
@@ -116,7 +120,7 @@ export function createFurnitureMeshes(scene) {
     }
     const timber = ["wood", "leg", "oval"].includes(shape)
     const material = timber ? wood : shape === "metal" ? metal : fabric
-    if (timber && !wood.map) wood.map = texture(128, woodGrain)
+    if (timber && !wood.map) wood.map = woodTexture()
     if (material === fabric && !fabric.map) {
       fabric.map = texture(64, weave)
       fabric.map.repeat.set(2, 2)

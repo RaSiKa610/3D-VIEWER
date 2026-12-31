@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
-import { planGeometry } from "./planGeometry"
+import { planGeometry, openingPreview } from "./planGeometry"
+import { createOpeningMeshes } from "./openingMeshes"
 import { angleOf, catalog, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
 import { plainPlan } from "./planFinishes"
@@ -110,6 +111,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     const materials = createPlanSurfaces(scene, floor, plan, 500 / Math.max(imageWidth, imageHeight))
     const furnishings = createFurnitureMeshes(scene)
+    const fixtures = createOpeningMeshes(scene)
     let pickups = [], inspectingIndex = null, inspectedScale
     let meshes, select, pickItem, pickSurface, start
     let pending = 0
@@ -127,23 +129,25 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     }
     controls.addEventListener("change", draw)
     // Close-ups reuse this canvas and preserve the plan camera and layout.
-    function frame(index, piece) {
+    function frame(index, piece, section) {
       controls.maxPolarAngle = index === null ? Math.PI : Math.PI / 2 - 0.02
       controls.enablePan = index === null
       if (index !== null) {
         if (inspectingIndex === null) controls.saveState()
-        const design = catalog[piece.kind]
-        const scale = piece.scale / 200
+        const design = piece && catalog[piece.kind]
+        const scale = section ? section.radius : piece.scale / 200
         const ratio = scale / (inspectedScale || scale)
         inspectedScale = scale
-        radius = Math.hypot(design.width, design.depth, design.height) * scale / 2
+        radius = section ? section.radius : Math.hypot(design.width, design.depth, design.height) * scale / 2
         controls.minDistance = radius * 0.35
         if (index === inspectingIndex) {
           camera.position.sub(controls.target).multiplyScalar(ratio)
+        } else if (section) {
+          camera.position.set(0.36, 0.22, 1).setLength(fitDistance())
         } else {
           camera.position.set(0.6, 0.52, 1).applyAxisAngle(camera.up, -angleOf(piece)).setLength(fitDistance())
         }
-        controls.target.set(centerX, design.height * scale / 2, centerZ)
+        controls.target.set(centerX, section ? section.openings[0].wallHeight / 2 : design.height * scale / 2, centerZ)
         camera.position.add(controls.target)
         scene.background.set(0x27282b)
         scene.fog ??= new THREE.Fog(scene.background)
@@ -169,8 +173,12 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes) => {
       const focus = inspect ? pieces[activePiece] : null
-      const index = focus ? activePiece : null
-      if (!meshes || inspectingIndex !== index || (focus && focus.scale / 200 !== inspectedScale)) frame(index, focus)
+      const geometry = focus ? { boxes: [], openings: [] } : planGeometry(items, imageWidth, imageHeight)
+      const opening = inspect && !focus && geometry.openings.find(item => item.index === active)
+      const section = opening && openingPreview(opening, centerX, centerZ)
+      const index = focus ? activePiece : opening ? "opening:" + active : null
+      if (!meshes || inspectingIndex !== index || (focus && focus.scale / 200 !== inspectedScale) ||
+          (section && section.radius !== inspectedScale)) frame(index, focus, section)
       const zoom = finishes.target ? 1.27 : 1
       if (camera.zoom !== zoom) {
         camera.zoom = zoom
@@ -178,10 +186,11 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       }
       const parts = focus
         ? furnitureBoxes([{ ...focus, x: centerX / 500, y: centerZ / 500 }], { imageWidth: 1000, imageHeight: 1000 })
-        : furnitureBoxes(pieces, { imageWidth, imageHeight })
+        : section ? [] : furnitureBoxes(pieces, { imageWidth, imageHeight })
       pickups = furnishings.update(parts, focus ? null : activePiece)
-      const boxes = focus ? [] : planGeometry(items, imageWidth, imageHeight).boxes
-      meshes = materials.update(boxes, items, active, finishes, !!focus)
+      const { boxes, openings } = section || geometry
+      meshes = materials.update(boxes, items, section ? null : active, finishes, !!focus || !!section)
+      meshes.push(...fixtures.update(openings))
       select = choose
       pickItem = choosePiece
       pickSurface = finishes.onPick
@@ -235,6 +244,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       resize.disconnect()
       controls.dispose()
       furnishings.dispose()
+      fixtures.dispose()
       materials.dispose()
       gridHelper.dispose()
       floorGeo.dispose()

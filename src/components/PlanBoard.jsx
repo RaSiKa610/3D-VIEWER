@@ -5,6 +5,7 @@ import { placeItem } from "./furniture"
 import { FurnitureSymbol } from "./Furniture.jsx"
 import { dimension } from "./planMeasurements"
 import SurfaceDrawing from "./SurfaceDrawing"
+import OpeningSymbol from "./OpeningSymbol"
 import { originalWall } from "./planFinishes"
 
 function Blueprint({ file, width, height }) {
@@ -222,8 +223,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
               <path d={opening ? `M0 0 H${start} M${start + gap} 0 H${length}` : `M0 0 H${length}`}
                 strokeWidth={weight} stroke="currentColor" fill="none"/>
               {opening && <g transform={`translate(${start} 0)`} stroke="currentColor" fill="none" strokeWidth={Math.min(weight / 4, size / 350)}>
-                {opening.kind === "window" ? <rect x="0" y={-weight / 4} width={gap} height={weight / 2}/>
-                  : <path d={`M0 0 V${-gap} A${gap} ${gap} 0 0 1 ${gap} 0`} pointerEvents="none"/>}
+                <OpeningSymbol opening={opening} gap={gap} weight={weight}/>
               </g>}
               <line x2={length} stroke="transparent" strokeWidth={Math.max(weight, 2.2 * handle)}/>
             </g>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { lazy, Suspense, useEffect, useRef } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
@@ -12,20 +12,25 @@ import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
+const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect,
-  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials }) {
+  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo }) {
+  const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
       <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} activeItem={activeItem}
-        onItem={onItem} inspecting={inspecting}/>
+        onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}/>
+      {walking && <Suspense fallback={null}>
+        <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}/>
+      </Suspense>}
     </WebGLGuard>
   )
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
-  materials: styles }) {
+  materials: styles, bridge, walking }) {
   const mountRef = useRef(null)
   const update = useRef(null)
 
@@ -171,7 +176,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       sun.shadow.camera.updateProjectionMatrix()
     }
 
-    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes) => {
+    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes, walk) => {
       const focus = inspect ? pieces[activePiece] : null
       const geometry = focus ? { boxes: [], openings: [] } : planGeometry(items, imageWidth, imageHeight)
       const opening = inspect && !focus && geometry.openings.find(item => item.index === active)
@@ -190,6 +195,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       pickups = furnishings.update(parts, focus ? null : activePiece)
       const { boxes, openings } = section || geometry
       meshes = materials.update(boxes, items, section ? null : active, finishes, !!focus || !!section)
+      if (walk) floor.visible = true
       meshes.push(...fixtures.update(openings))
       select = choose
       pickItem = choosePiece
@@ -200,7 +206,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     const canvas = renderer.domElement
     const down = event => { start = event }
     function pick(event) {
-      if (inspectingIndex !== null || !start || start.button !== 0 || start.pointerId !== event.pointerId ||
+      if (!controls.enabled || inspectingIndex !== null || !start || start.button !== 0 || start.pointerId !== event.pointerId ||
           Math.hypot(start.clientX - event.clientX, start.clientY - event.clientY) > 4) return
       const rect = canvas.getBoundingClientRect()
       const ray = new THREE.Raycaster()
@@ -216,6 +222,46 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     canvas.addEventListener("pointerdown", down)
     canvas.addEventListener("pointerup", pick)
 
+    // Borrow the renderer and camera for the duration of the walk. Keep the
+    // orbit target and zoom ratio separate from the eye-level camera.
+    bridge.current = world => {
+      const offset = camera.position.clone().sub(controls.target).divideScalar(homeDistance)
+      const background = scene.background.clone()
+      controls.enabled = false
+      gridHelper.visible = false
+      scene.background.set(0xc3d8e6)
+      camera.near = Math.min(0.25, world.radius * 0.1)
+      camera.fov = 75
+      camera.updateProjectionMatrix()
+      return {
+        canvas,
+        pose() {
+          const { x, z, heading, pitch } = world.player
+          camera.position.set(x, world.eye, z)
+          camera.rotation.set(pitch, -heading, 0, "YXZ")
+          draw()
+        },
+        doors() {
+          fixtures.update(world.openings)
+          renderer.shadowMap.needsUpdate = true
+          draw()
+        },
+        stop() {
+          if (!update.current) return
+          controls.enabled = true
+          scene.background.copy(background)
+          gridHelper.visible = true
+          camera.near = 1
+          camera.fov = 60
+          homeDistance = fitDistance()
+          camera.position.copy(offset).multiplyScalar(homeDistance).add(controls.target)
+          camera.updateProjectionMatrix()
+          controls.update()
+          draw()
+        },
+      }
+    }
+
     // ── Handle window resize ──────────────────────────────────────────────────
     const onResize = () => {
       const w = el.clientWidth
@@ -223,10 +269,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       if (!w || !h) return
       const zoomRatio = camera.position.distanceTo(controls.target) / homeDistance
       camera.aspect = w / h
-      homeDistance = fitDistance()
+      if (controls.enabled) homeDistance = fitDistance()
       controls.maxDistance = Math.max(2000, homeDistance * 1.5)
       camera.far = controls.maxDistance + 1000
-      camera.position.sub(controls.target).setLength(homeDistance * zoomRatio).add(controls.target)
+      if (controls.enabled) camera.position.sub(controls.target).setLength(homeDistance * zoomRatio).add(controls.target)
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
       draw()
@@ -236,6 +282,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
+      bridge.current = null
       update.current = null
       cancelAnimationFrame(pending)
       canvas.removeEventListener("pointerdown", down)
@@ -255,11 +302,11 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         el.removeChild(renderer.domElement)
       }
     }
-  }, [imageWidth, imageHeight])
+  }, [imageWidth, imageHeight, bridge])
 
   useEffect(() => {
-    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles)
-  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles])
+    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking)
+  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking])
 
   return (
     <div

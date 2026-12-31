@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
-  PaintRoller, Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
+  Footprints, PaintRoller, Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
@@ -83,8 +83,10 @@ const openingPlan = {
   }),
 }
 
-function Editor({ plan, demo }) {
-  const showOpenings = plan === openingPlan
+function Editor({ plan, demo, walkDemo }) {
+  const showOpenings = plan === openingPlan && !walkDemo
+  const [walking, setWalking] = useState(walkDemo)
+  const exitWalk = useCallback(() => setWalking(false), [])
   const originalSurfaces = plan.surfaces ?? plainPlan
   const [editing, setEditing] = useState(!plan.surfaces && (demo || !plan.previewPng))
   const [draw, setDraw] = useState(false)
@@ -96,15 +98,15 @@ function Editor({ plan, demo }) {
   const [history, dispatch] = useReducer(editHistory, plan, initial =>
     startHistory(initial.walls, initial.furniture ?? empty, initial.calibration, initial.outlines ?? empty, initial.surfaces))
   const scale = history.calibration
-  const [panel, setPanel] = useState(showOpenings ? "walls" : plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
+  const [panel, setPanel] = useState(plan === openingPlan ? "walls" : plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
   const measuring = panel === "measure"
-  const painting = panel === "materials"
+  const painting = !walking && panel === "materials"
   const [surface, setSurface] = useState("floor")
   const { surfaces } = history
   const [lengths, setLengths] = useState(true)
   const [areas, setAreas] = useState(true)
   const detect = measuring && !!scale
-  const needRooms = detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
+  const needRooms = walking || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
   const result = useMemo(() => needRooms ? planRooms(history.walls, plan) : null, [needRooms, history.walls, plan])
   const rooms = result?.rooms ?? empty
   const byRoom = useMemo(() => locateFinishes(rooms, surfaces, plan), [rooms, surfaces, plan])
@@ -203,6 +205,10 @@ function Editor({ plan, demo }) {
 
   useEffect(() => {
     function shortcut(e) {
+      if (walking) {
+        if (e.key === "Escape") exitWalk()
+        return
+      }
       if (preview || itemPreview || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
       const key = e.key.toLowerCase()
       if (trace) {
@@ -232,7 +238,8 @@ function Editor({ plan, demo }) {
     }
     window.addEventListener("keydown", shortcut)
     return () => window.removeEventListener("keydown", shortcut)
-  }, [selected, select, history, preview, activeItem, placing, itemPreview, changeItem, removeItem, measuring, trace, step])
+  }, [selected, select, history, preview, activeItem, placing, itemPreview, changeItem, removeItem, measuring, trace, step,
+    walking, exitWalk])
 
   function download() {
     const link = document.createElement("a")
@@ -242,14 +249,23 @@ function Editor({ plan, demo }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
   }
 
+  function enterWalk() {
+    select(null)
+    setEditing(false)
+    setPreview(null)
+    setItemPreview(null)
+    setWalking(true)
+  }
+
   return (
-    <div className={"floor-result floor-editor" + (editing ? " editing" : "")}>
+    <div className={"floor-result floor-editor" + (walking ? " walking" : editing ? " editing" : "")}>
       <aside className="floor-details">
         <div className="sidebar-header"><DraftingCompass/><h1>Floor plan</h1><span>{walls.length} walls</span></div>
         <div className="floor-scene">
           <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
             selected={selected} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
-            inspecting={inspecting} materials={materials}/>
+            inspecting={inspecting} materials={materials} walking={walking} scale={scale}
+            walkDemo={walkDemo}/>
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
         <div className="floor-tabs">
@@ -304,6 +320,7 @@ function Editor({ plan, demo }) {
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
       <section className="plan-stage" aria-label="Floor plan workspace">
+        {walking && <button className="exit-walk" onClick={exitWalk}><Box/>Exit walk</button>}
         <div className="plan-bar">
           <div className="plan-switch">
             <button aria-pressed={editing} onClick={() => { setInspecting(false); setEditing(true) }}><DraftingCompass/>Edit 2D</button>
@@ -312,6 +329,7 @@ function Editor({ plan, demo }) {
               setInspecting(false)
               setDraw(false); setPlacing(null); setItemPreview(null); setPreview(null); setEditing(false)
             }}><Box/>3D view</button>
+            <button onClick={enterWalk} title="First-person walkthrough"><Footprints/>Walk</button>
           </div>
           <div className="plan-history">
             <button disabled={trace ? !trace.length : !history.past.length} aria-label="Undo" title="Undo"
@@ -372,8 +390,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "openings" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk"}/>
 }

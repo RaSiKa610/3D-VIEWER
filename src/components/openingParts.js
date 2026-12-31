@@ -3,6 +3,23 @@ import { doorSwing, frameColors } from "./openingOptions.js"
 const sides = [-1, 1]
 const brass = "#e8b267", steel = "#a1acb3", gasket = "#303941"
 
+// Use the same hinge and leaf coordinates for rendering and walking.
+export function doorLayout(frame) {
+  const { direction, side, radians } = doorSwing(frame.options)
+  const unit = Math.min(frame.width, frame.top * 0.55)
+  const rail = unit * 0.052
+  const inner = frame.width - 2 * rail
+  const hinge = -direction * inner / 2
+  const pivot = side * (frame.thickness / 2 + rail * 0.35)
+  const leaf = inner - rail * 0.12, t = unit * 0.048
+  function point(along, out = 0) {
+    const a = along * direction, b = side * (out - t / 2)
+    return [hinge + a * Math.cos(radians) - b * Math.sin(radians),
+      pivot + a * Math.sin(radians) + b * Math.cos(radians)]
+  }
+  return { hinge, pivot, leaf, t, radians, rail, point }
+}
+
 // Assemble parts in the wall's local frame, then rotate the entire assembly
 // into plan space. All dimensions are derived from the actual cutout.
 export function openingParts(openings) {
@@ -12,8 +29,8 @@ export function openingParts(openings) {
     const cos = Math.cos(angle), sin = Math.sin(angle)
     const height = top - bottom
     const door = kind === "door"
-    const unit = Math.min(w, height * (door ? 0.55 : 1.35))
-    const rail = Math.min(unit * (door ? 0.052 : 0.044), (frame.wallHeight - top) * 0.95)
+    const layout = door && doorLayout(frame)
+    const rail = door ? layout.rail : Math.min(Math.min(w, height * 1.35) * 0.044, (frame.wallHeight - top) * 0.95)
     const paint = frameColors[options.finish]
     const surface = ["oak", "walnut"].includes(options.finish) ? "wood" : "paint"
     const inner = w - 2 * rail
@@ -36,18 +53,13 @@ export function openingParts(openings) {
     }
 
     if (door) {
-      const { direction, side, radians } = doorSwing(options)
-      const hinge = -direction * inner / 2
-      const pivot = side * (depth / 2 + casing)
-      const leaf = inner - rail * 0.12
-      const h = height - 1.2 * rail, t = unit * 0.048
+      const { hinge, pivot, leaf, t, radians, point } = layout
+      const h = height - 1.2 * rail
       // Position every inset and handle relative to the hinge, including the
       // offset of the closed leaf behind the outer face of the frame.
       function panel(along, y, out, width, size, thickness, material, color, shade) {
-        const a = along * direction, b = side * (out - t / 2)
-        add(hinge + a * Math.cos(radians) - b * Math.sin(radians), y + rail * 0.1,
-          pivot + a * Math.sin(radians) + b * Math.cos(radians),
-          width, size, thickness, material, color, shade, -radians)
+        const [u, v] = point(along, out)
+        add(u, y + rail * 0.1, v, width, size, thickness, material, color, shade, -radians)
       }
       const mid = leaf / 2
       if (options.style === "glazed") {

@@ -86,6 +86,14 @@
 .plan-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex;
   flex-direction: column; pointer-events: none; }
 .editing .plan-stage { pointer-events: auto; background: #121416; }
+.walking .floor-details > :not(.floor-scene), .walking .plan-bar { display: none; }
+.floor-editor.walking .floor-details { flex: none; border: 0; overflow: visible; padding: 0; }
+.floor-editor.walking .floor-scene { inset: 0; }
+.walking canvas { touch-action: none; cursor: grab; }
+.walking canvas:active { cursor: grabbing; }
+.walking .plan-stage button.exit-walk { position: absolute; left: 16px; top: 16px; pointer-events: auto;
+  background: #181a1ef2; color: white; border: 1px solid #ffffff38; border-radius: 10px; padding: 0 14px; height: 42px; }
+.walking .plan-stage button.exit-walk:hover { background: #34363a; }
 .plan-bar,.plan-switch,.plan-history,.plan-tools,.plan-zoom { display: flex; gap: 4px; align-items: center; }
 .plan-bar { padding: 16px 20px 0; justify-content: space-between; }
 .plan-switch,.plan-history,.plan-tools,.plan-zoom { background: #1c1e21f7; border: 1px solid #363a3f;
@@ -112,10 +120,10 @@
 .plan-hint { font-size: 13px; color: var(--muted); text-align: center; padding: 9px 18px 16px; }
 .floor-samples { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
 .floor-samples .secondary-btn { font-size: 13px; min-height: 42px; }
-@media (max-width: 1190px) {
+@media (max-width: 1390px) {
   .plan-tools { margin-top: 8px; }
 }
-@media (max-width: 1250px) {
+@media (max-width: 1450px) {
   .measure-tools, .trace-tools { margin-top: 8px; }
 }
 @media (max-width: 880px) {
@@ -141,4 +149,12 @@
   .floor-tabs button svg { display: none; }
   .plan-switch button svg { display: none; }
   .plan-tools button { padding-inline: 6px; }
+}
+@media (max-width: 520px) {
+  .plan-tools { flex-wrap: wrap; justify-content: center; margin-inline: 6px; }
+  .plan-switch button { padding-inline: 6px; }
+}
+@media (max-width: 360px) {
+  .plan-bar { padding-inline: 4px; }
+  .plan-switch button { font-size: 11px; padding-inline: 4px; }
 }

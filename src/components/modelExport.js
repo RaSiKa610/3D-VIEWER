@@ -1,23 +1,7 @@
 import { BufferGeometry, Color, Group } from "three"
 import { snapshotMaterials, slotKey } from "./materials.js"
 import { metersPerUnit } from "./measurements.js"
-
-const glbType = "model/gltf-binary"
-const magic = 0x46546c67
-const jsonTag = 0x4e4f534a
-const binTag = 0x004e4942
-const pad = n => (4 - n % 4) % 4
-
-function pack(json, chunks) {
-  const bytes = new TextEncoder().encode(JSON.stringify(json))
-  const spaces = new Uint8Array(pad(bytes.length)).fill(32)
-  const size = 20 + bytes.length + spaces.length + chunks.size
-  const header = new DataView(new ArrayBuffer(20))
-  for (const [i, value] of [magic, 2, size, bytes.length + spaces.length, jsonTag].entries()) {
-    header.setUint32(i * 4, value, true)
-  }
-  return new Blob([header, bytes, spaces, chunks], { type: glbType })
-}
+import { glbType, magic, jsonTag, binTag, pad, pack } from "./glbContainer.js"
 
 function paint(material, edit) {
   const pbr = material.pbrMetallicRoughness ??= {}
@@ -186,11 +170,11 @@ async function scanGlb(upload, model, edits, scale, compressed) {
   return pack(json, new Blob([prefix, ...parts]))
 }
 
-export async function exportModel(upload, model, edits, { unit = "m", compressed = false } = {}) {
+async function standardExport(upload, model, edits, unit) {
   if (upload.format === "glb") return editedGlb(upload.source, model.parser, edits)
   const scale = metersPerUnit[unit]
   if (typeof scale !== "number") throw new Error("Choose a valid file unit.")
-  if (upload.geometry) return scanGlb(upload, model, edits, scale, compressed)
+  if (upload.geometry) return scanGlb(upload, model, edits, scale, false)
   const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js")
   let scene
   if (upload.format === "fbx") {
@@ -201,4 +185,28 @@ export async function exportModel(upload, model, edits, { unit = "m", compressed
   const bytes = await new GLTFExporter().parseAsync(scene, { binary: true, onlyVisible: false })
   if (!bytes?.byteLength) throw new Error("Could not create a GLB. Try a smaller model.")
   return new Blob([bytes], { type: glbType })
+}
+
+// Dense scans already have a streaming encoder. Keep that path for compact
+// scans to avoid allocating a second complete uncompressed binary buffer.
+export async function prepareExport(upload, model, edits, options = {}) {
+  const { unit = "m", compressed = false, ratio = 1, optimize, signal } = options
+  if (compressed && upload.geometry && ratio === 1) {
+    const scale = metersPerUnit[unit]
+    if (typeof scale !== "number") throw new Error("Choose a valid file unit.")
+    const { positions, normals, indices } = upload.geometry
+    const originalSize = positions.byteLength + normals.byteLength + indices.byteLength
+    const file = await scanGlb(upload, model, edits, scale, true)
+    return { file, originalSize, approximate: true, compressed: true,
+      before: indices.length / 3, after: indices.length / 3 }
+  }
+  const file = await standardExport(upload, model, edits, unit)
+  signal?.throwIfAborted()
+  if (!compressed) return { file }
+  const run = optimize ?? (await import("./optimizeGlb.js")).optimizeGlb
+  return run(file, ratio, signal)
+}
+
+export async function exportModel(upload, model, edits, options) {
+  return (await prepareExport(upload, model, edits, options)).file
 }

@@ -166,9 +166,18 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .project-dialog [role=status] { color: #88dfbc; }
 .project-actions { flex-wrap: wrap; margin-top: 22px; }
 .project-actions button { flex: 1 0 auto; padding: 8px 13px; min-height: 43px; font-size: 14px; gap: 7px; }
-.export-dialog { overflow-wrap: anywhere; }
+.export-dialog { overflow-wrap: anywhere; max-height: 92dvh; overflow-y: auto; }
+.export-dialog .spread-control { margin-top: 12px; }
+.export-dialog .spread-control + p,.export-dialog .export-result p { font-size: 12px; margin-top: 4px; }
+.export-dialog .project-actions a { flex: 1 0 auto; font-size: 14px; padding: 8px 13px; min-height: 43px; }
+.export-result { margin-top: 14px; padding: 13px; background: #102621; border: 1px solid #285345;
+  border-radius: 10px; display: grid; gap: 7px; }
+.export-result strong { color: #88dfbc; }
+.export-result div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px;
+  font-size: 13px; font-variant-numeric: tabular-nums; color: #f6f6f4; }
+.export-result span { color: #b6c7c4; }
 .export-dialog .light-select { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
-.export-dialog select { padding: 8px; border: 1px solid #414347; border-radius: 7px; background: #232427; }
+.export-dialog select { padding: 8px; border: 1px solid #414347; border-radius: 7px; background: #232427; min-width: 0; }
 .export-dialog .light-select + p { font-size: 12px; margin-top: 7px; }
 .export-dialog .export-warning { color: #ffb382; }
 .turn-dialog { max-height: 92dvh; overflow-y: auto; }

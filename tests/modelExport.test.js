@@ -2,11 +2,12 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   AnimationClip, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Plane, VectorKeyframeTrack,
+  MeshStandardMaterial, Plane, PlaneGeometry, SphereGeometry, VectorKeyframeTrack,
 } from "three"
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js"
 import { GLTFLoader, MeshoptDecoder, OBJLoader } from "three-stdlib"
-import { exportModel } from "../src/components/modelExport.js"
+import { exportModel, prepareExport } from "../src/components/modelExport.js"
+import { optimizeGlb } from "../src/components/optimizeGlb.js"
 import { viewerModel, setWireframe, measureModel } from "../src/components/modelUpload.js"
 import { editSlot, emptyEdits } from "../src/components/materials.js"
 import { highlightMesh } from "../src/components/viewerControls.js"
@@ -35,6 +36,83 @@ async function reopen(file) {
 
 const quad = "o Panel\nv 10 0 0\nv 20 0 0\nv 20 5 0\nv 10 5 0\nusemtl one\nf 1 2 3\nusemtl two\nf 3 4 1"
 const finish = { color: "#397aff", roughness: 0.23, metalness: 0.85 }
+
+test("Compact GLB preserves exact vertex attributes, index order, animation and edited material", async () => {
+  const mesh = new Mesh(new SphereGeometry(1, 64, 32), new MeshStandardMaterial())
+  mesh.name = "Ball"
+  const clip = new AnimationClip("Slide", 1, [new VectorKeyframeTrack("Ball.position", [0, 1], [0, 0, 0, 1, 0, 0])])
+  const source = new Blob([await new GLTFExporter().parseAsync(new Group().add(mesh),
+    { binary: true, animations: [clip] })])
+  const loaded = await loader.parseAsync(await source.arrayBuffer(), "")
+  const model = viewerModel(loaded.scene, loaded.parser)
+  const [part] = model.labels.keys()
+  const edits = editSlot(emptyEdits(), part, 0, finish)
+  const result = await prepareExport({ format: "glb", source }, model, edits, { compressed: true })
+  assert.ok(result.compressed && result.file.size < result.originalSize)
+  assert.equal(result.before, result.after)
+  const out = await reopen(result.file)
+  const [copy] = measureModel(out.scene).labels.keys()
+  assert.equal(copy.material.color.getHexString(), "397aff")
+  assert.deepEqual(copy.geometry.index.array, part.geometry.index.array)
+  for (const key of ["position", "normal", "uv"]) {
+    assert.deepEqual(copy.geometry.attributes[key].array, part.geometry.attributes[key].array)
+  }
+  assert.deepEqual(out.animations[0].tracks[0].values, clip.tracks[0].values)
+  assert.equal((await optimizeGlb(result.file, 0.5)).file, result.file)
+})
+
+for (const indexed of [true, false]) {
+  test("simplification keeps borders, UVs, scale and the source " + (indexed ? "indexed PLY" : "non-indexed STL"), async () => {
+    const grid = new PlaneGeometry(50, 20, 40, 40)
+    const geometry = indexed ? grid : grid.toNonIndexed()
+    const source = geometry.attributes.position.array.slice()
+    const mesh = new Mesh(geometry, new MeshStandardMaterial())
+    const model = viewerModel(mesh)
+    const result = await prepareExport({ format: indexed ? "ply" : "stl" }, model,
+      editSlot(emptyEdits(), mesh, 0, finish), { compressed: true, unit: "cm", ratio: 0.5 })
+    assert.ok(result.after < result.before && result.after > 0)
+    assert.ok(result.file.size < result.originalSize)
+    assert.deepEqual(geometry.attributes.position.array, source)
+    assert.equal(!!geometry.index, indexed)
+    const { scene } = await reopen(result.file)
+    const { stats, labels } = measureModel(scene)
+    assert.equal(stats.triangleCount, result.after)
+    assert.deepEqual(stats.size, [0.5, 0.2, 0])
+    const [part] = labels.keys()
+    assert.equal(part.material.color.getHexString(), "397aff")
+    const { position, uv } = part.geometry.attributes
+    assert.ok(position.count < geometry.attributes.position.count)
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(Math.abs(position.getX(i) / 50 + 0.5 - uv.getX(i)) < 1e-6)
+      assert.ok(Math.abs(position.getY(i) / 20 + 0.5 - uv.getY(i)) < 1e-6)
+    }
+  })
+}
+
+test("simplification skips morph targets while compressing without geometry loss", async () => {
+  const geometry = new SphereGeometry(1, 48, 32)
+  geometry.morphAttributes.position = [geometry.attributes.position.clone()]
+  const mesh = new Mesh(geometry, new MeshStandardMaterial())
+  const bytes = await new GLTFExporter().parseAsync(new Group().add(mesh), { binary: true })
+  const result = await optimizeGlb(new Blob([bytes]), 0.25)
+  assert.equal(result.before, result.after)
+  assert.ok(result.compressed)
+  const { scene } = await reopen(result.file)
+  const [part] = measureModel(scene).labels.keys()
+  assert.equal(part.geometry.morphAttributes.position[0].count, geometry.attributes.position.count)
+})
+
+test("tiny exports fall back to standard GLB and invalid optimization requests are rejected", async () => {
+  const model = viewerModel(new OBJLoader().parse(quad))
+  const file = await exportModel({ format: "obj" }, model, emptyEdits())
+  const result = await optimizeGlb(file, 0.5)
+  assert.equal(result.file, file)
+  assert.equal(result.compressed, false)
+  await assert.rejects(optimizeGlb(file, 0), /target/)
+  await assert.rejects(optimizeGlb(file.slice(0, 20)), /GLB/)
+  await assert.rejects(prepareExport({ format: "obj" }, model, emptyEdits(),
+    { compressed: true, signal: AbortSignal.abort() }), { name: "AbortError" })
+})
 
 test("multi-slot OBJ retains scale, material edits and triangles without changing the live mesh", async () => {
   const original = new OBJLoader().parse(quad)

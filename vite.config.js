@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const api = { target: `http://127.0.0.1:${PORT || 5000}`, changeOrigin: false }
   return {
     plugins: [react()],
+    worker: { format: 'es' },
     server: {
       proxy: { '/upload-floorplan': api, '/health': api },
       fs: {

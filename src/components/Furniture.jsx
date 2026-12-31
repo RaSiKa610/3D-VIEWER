@@ -2,6 +2,7 @@ import { useRef } from "react"
 import { Copy, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
 import { catalog, itemLimit, itemScale, newItem } from "./furniture"
 import DisplaySlider from "./DisplaySlider"
+import { FurnitureDimensions } from "./FloorMeasures.jsx"
 
 const colors = ["#79ad99", "#799ac4", "#d99267", "#d7a46c", "#f1e5ce", "#615863"]
 
@@ -33,7 +34,7 @@ export function FurnitureSymbol({ item, plan, index, selected, preview }) {
   )
 }
 
-export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing, inspect, inspecting }) {
+export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing, inspect, inspecting, plan, scale }) {
   const drag = useRef(null)
   const item = items[active]
   const full = items.length >= itemLimit
@@ -54,9 +55,11 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         <button className="inspect-piece" onClick={inspect} aria-pressed={inspecting}>
           <Scan/>{inspecting ? "Return to layout" : "Inspect in 3D"}
         </button>
+        {scale && <FurnitureDimensions key={active + scale.unit} {...{ plan, item, scale }}
+          resize={scale => change({ ...item, scale })}/>}
         <div onPointerDown={() => { drag.current = Symbol() }} onPointerUp={() => { drag.current = null }}
           onPointerCancel={() => { drag.current = null }}>
-          <DisplaySlider label="Size" min={25} max={200} value={item.scale} onChange={scale => update({ scale })}/>
+          <DisplaySlider label="Size" min={25} max={200} value={Math.round(item.scale)} onChange={scale => update({ scale })}/>
           <DisplaySlider label="Rotation" max={359} unit="°" value={item.rotation} onChange={rotation => update({ rotation })}/>
         </div>
         <div className="toggle-row">

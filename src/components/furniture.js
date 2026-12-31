@@ -118,13 +118,13 @@ export function newItem(kind) {
   return { kind, scale: 100, rotation: 0, color: catalog[kind].color }
 }
 
-export function readFurniture(items, plan) {
+export function readFurniture(items, plan, precise = false) {
   if (!Array.isArray(items) || items.length > itemLimit) throw new Error("Invalid furniture list.")
   return items.map(({ kind, color, scale, rotation, x, y }) => {
     if (typeof kind !== "string" || !Object.hasOwn(catalog, kind) ||
         typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
         !Number.isInteger(rotation) || rotation < 0 || rotation >= 360 ||
-        !Number.isInteger(scale) || scale < 25 || scale > 200 ||
+        !(precise ? Number.isFinite(scale) : Number.isInteger(scale)) || scale < 25 || scale > 200 ||
         ![x, y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error("Invalid item.")
     return placeItem(plan, { kind, color, scale, rotation }, { x, y })
   })

@@ -3,6 +3,7 @@ import { Maximize, Minus, Plus } from "lucide-react"
 import { dragWall, snapPoint, wallLength, wallLimit } from "./floorEditing"
 import { placeItem } from "./furniture"
 import { FurnitureSymbol } from "./Furniture.jsx"
+import { dimension } from "./planMeasurements"
 
 function Blueprint({ file, width, height }) {
   const image = useRef(null)
@@ -17,7 +18,47 @@ function Blueprint({ file, width, height }) {
 const home = { x: 0.5, y: 0.5, zoom: 1 }
 const clamp = n => Math.max(0, Math.min(1, n))
 
-export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit, furniture }) {
+function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel, showAll, showSelected }) {
+  const occupied = []
+  const labels = []
+  function label(key, x, y, text, angle, color, available = Infinity) {
+    const width = (text.length * 6.8 + 14) * pixel, height = 21 * pixel
+    if (width > available) return
+    const dx = (Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * height) / 2
+    const dy = (Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * height) / 2
+    if (occupied.some(b => Math.abs(x - b.x) < dx + b.dx && Math.abs(y - b.y) < dy + b.dy)) return
+    occupied.push({ x, y, dx, dy })
+    labels.push(<g key={key} transform={`translate(${x} ${y}) rotate(${angle * 180 / Math.PI})`}>
+      <rect x={-width / 2} y={-height / 2} width={width} height={height} rx={pixel * 5}
+        fill="#14171bf5" stroke={color} strokeWidth={pixel * 0.75}/>
+      <text fill={color} y={pixel * 4} fontSize={pixel * 11.5} fontWeight={700} textAnchor="middle">{text}</text>
+    </g>)
+  }
+  function wallLabel(wall, i) {
+    const dx = (wall.x2 - wall.x1) * plan.imageWidth, dy = (wall.y2 - wall.y1) * plan.imageHeight
+    const x = (wall.x1 + wall.x2) * plan.imageWidth / 2, y = (wall.y1 + wall.y2) * plan.imageHeight / 2
+    const length = Math.hypot(dx, dy)
+    const angle = dx < 0 ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx)
+    label(i, x, y, dimension(length, scale), angle, i === selected ? "#ffab73" : "#b4dcfc",
+      i === selected ? Infinity : length - 8 * pixel)
+  }
+  if (showSelected && walls[selected]) wallLabel(walls[selected], selected)
+  traced.forEach(({ label: p, area }, i) => {
+    if (p) label("trace" + i, p.x, p.y, dimension(area, scale, 2), 0, "#ffbb80")
+  })
+  rooms?.forEach(({ label: p, area }, i) => {
+    if (!p || p.height < 29 * pixel) return
+    const text = dimension(area, scale, 2)
+    label("room" + i, p.x, p.y, text, 0, "#a7ebc9", p.width + 8 * pixel)
+  })
+  if (showAll) walls.forEach((wall, i) => {
+    if (i !== selected && labels.length < 100) wallLabel(wall, i)
+  })
+  return <g pointerEvents="none">{labels}</g>
+}
+
+export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit,
+  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
   const [hover, setHover] = useState(null)
@@ -29,6 +70,13 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
   const handle = size * 0.011 / view.zoom
   const active = walls[selected]
   const { items, placing } = furniture
+  const [viewport, setViewport] = useState(null)
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setViewport(entry.contentRect))
+    observer.observe(svg.current)
+    return () => observer.disconnect()
+  }, [])
+  const pixel = viewport?.width && viewport.height ? Math.max(width / viewport.width, height / viewport.height) : 0
 
   function zoom(factor, point = view) {
     const next = Math.min(10, Math.max(1, view.zoom * factor))
@@ -47,7 +95,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     const matrix = svg.current.getScreenCTM().inverse()
     const point = position(event, matrix)
     const piece = event.target.closest("[data-item]")
-    if (placing || (piece && !draw)) {
+    if (!measuring && (placing || (piece && !draw))) {
       if (placing && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return
       const itemIndex = placing ? items.length : Number(piece.dataset.item)
       const item = placing ?? items[itemIndex]
@@ -58,8 +106,9 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
       return
     }
     const tolerance = snapping ? Math.min(11 * matrix.a, size * 0.028) : 0
-    const hit = event.target.closest("[data-wall]")
+    const hit = trace ? null : event.target.closest("[data-wall]")
     const index = hit ? Number(hit.dataset.wall) : null
+    if (measuring && hit) return select(index)
     const end = Number(hit?.dataset.end) || 0
     if (draw && walls.length >= wallLimit) return
     const from = draw ? snapPoint(point, plan, walls, tolerance) : point
@@ -87,7 +136,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
       }
       return
     }
-    if (!g.moved && Math.hypot(event.clientX - g.startX, event.clientY - g.startY) < 3) return
+    if (!g.moved && Math.hypot(event.clientX - g.startX, event.clientY - g.startY) < (trace ? 7 : 3)) return
     g.moved = true
     const point = position(event, g.matrix)
     if (g.draw) {
@@ -118,13 +167,21 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     }
     preview(null)
     if (canceled) return
+    if (trace) {
+      const p = g.from
+      if (g.moved || p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return
+      if (trace.length >= 3 && Math.hypot((p.x - trace[0].x) * w, (p.y - trace[0].y) * h) <= 10 * pixel) {
+        finishArea()
+      } else addPoint(snapPoint(p, plan, walls, g.tolerance))
+      return
+    }
     if (g.next && g.next !== g.walls) commit(g.next, g.draw ? g.walls.length : g.index)
     else if (g.index === null && !g.moved) select(null)
   }
 
   return (
     <div className="plan-board">
-      <svg ref={svg} className={draw || placing ? "drawing" : ""} aria-label="Editable floor plan"
+      <svg ref={svg} className={draw || placing || trace ? "drawing" : measuring ? "measuring" : ""} aria-label="Editable floor plan"
         onPointerLeave={() => setHover(null)}
         viewBox={`${view.x * w - width / 2} ${view.y * h - height / 2} ${width} ${height}`}
         onPointerDown={start} onPointerMove={move} onPointerUp={event => finish(event)}
@@ -140,6 +197,9 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
         <rect width={w} height={h} fill="#1c2025" stroke="#47505a" strokeWidth={size / 900}/>
         <rect width={w} height={h} fill="url(#plan-grid)"/>
         {showSource && plan.source && <Blueprint file={plan.source} width={w} height={h}/>}
+        {rooms?.map(({ rings }, i) => <path key={i} fillRule="evenodd" pointerEvents="none"
+          fill={i % 2 ? "#6fc8be21" : "#79b2ed23"}
+          d={rings.map(ring => "M" + ring.map(p => p.x + "," + p.y).join("L") + "Z").join("")}/>)}
         {walls.map(({ x1, x2, y1, y2, thickness, opening }, i) => {
           const dx = (x2 - x1) * w, dy = (y2 - y1) * h
           const length = Math.hypot(dx, dy), weight = thickness * size
@@ -159,15 +219,26 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
             </g>
           )
         })}
-        <g pointerEvents={draw ? "none" : undefined}>
+        <g pointerEvents={draw || measuring ? "none" : undefined} opacity={measuring ? 0.42 : 1}>
           {items.map((item, index) => <FurnitureSymbol key={index} item={item} index={index}
             selected={furniture.active === index} plan={plan}/>)}
           {placing && hover && <FurnitureSymbol item={placeItem(plan, placing, hover)} plan={plan} preview/>}
         </g>
-        {active && !draw && [1, 2].map(end => (
+        {active && !draw && !measuring && [1, 2].map(end => (
           <circle key={end} data-wall={selected} data-end={end} r={handle}
             cx={active["x" + end] * w} cy={active["y" + end] * h} strokeWidth={handle * 0.33}/>
         ))}
+        {traced.map((room, i) => <polygon key={i} points={room.rings[0].map(p => p.x + "," + p.y).join(" ")}
+          fill="#ff7a3326" stroke="#ffba84" strokeWidth={pixel * 1.5} strokeDasharray={pixel * 5} pointerEvents="none"/>)}
+        {trace && <g pointerEvents="none" stroke="#ffa16b" strokeWidth={2 * pixel}>
+          <polyline points={trace.map(p => p.x * w + "," + p.y * h).join(" ")} fill="#ff7a333b"/>
+          {trace.length >= 3 && <line x1={trace[0].x * w} y1={trace[0].y * h} x2={trace.at(-1).x * w}
+            y2={trace.at(-1).y * h} strokeDasharray={pixel * 4}/>}
+          {trace.map((p, i) => <circle key={i} cx={p.x * w} cy={p.y * h} r={pixel * (i ? 4 : 6)} fill="#1c2025"/>)}
+        </g>}
+        {pixel > 0 && !trace && (measuring || (scale && active)) && <MeasurementLabels
+          showAll={measuring && lengths && scale} showSelected={!measuring || lengths || !scale}
+          {...{ walls, plan, selected, scale, rooms, traced, pixel }}/>}
       </svg>
       <div className="plan-zoom">
         <button aria-label="Zoom out" disabled={view.zoom === 1} onClick={() => zoom(1 / 1.4)}><Minus/></button>

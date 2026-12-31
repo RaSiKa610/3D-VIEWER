@@ -1,4 +1,6 @@
 import { readFurniture } from "./furniture.js"
+import { validCalibration } from "./planMeasurements.js"
+import { outlineRoom, outlineLimit } from "./planRooms.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -72,27 +74,33 @@ export function dragWall(walls, index, end, from, to, plan, tolerance) {
   return result.some((item, i) => item !== walls[i] && wallLength(item, plan) < 1) ? walls : result
 }
 
-export function startHistory(walls, furniture = []) {
-  return { past: [], walls, furniture, future: [] }
+export function startHistory(walls, furniture = [], calibration = null, outlines = []) {
+  return { past: [], walls, furniture, calibration, outlines, future: [] }
 }
 
-export function editHistory(state, { type, walls = state.walls, furniture = state.furniture, gesture }) {
+export function editHistory(state, { type, walls = state.walls, furniture = state.furniture,
+  calibration = state.calibration, outlines = state.outlines, gesture }) {
   const { past, future } = state
-  const snapshot = { walls: state.walls, furniture: state.furniture }
+  const snapshot = { walls: state.walls, furniture: state.furniture, calibration: state.calibration, outlines: state.outlines }
   if (type === "undo") return !past.length ? state : {
     past: past.slice(0, -1), ...past.at(-1), future: [snapshot, ...future],
   }
   if (type === "redo") return !future.length ? state : {
     past: [...past, snapshot], ...future[0], future: future.slice(1),
   }
-  if (walls === state.walls && furniture === state.furniture) return state
+  if (walls === state.walls && furniture === state.furniture && calibration === state.calibration &&
+      outlines === state.outlines) return state
   const previous = gesture && gesture === state.gesture ? past : [...past.slice(-49), snapshot]
-  return { past: previous, walls, furniture, future: [], gesture }
+  return { past: previous, walls, furniture, calibration, outlines, future: [], gesture }
 }
 
-export function saveFloorPlan({ imageWidth, imageHeight }, walls, furniture = []) {
-  const data = { type: "bluaxoon-floor", version: furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
-  if (furniture.length) data.furniture = furniture
+export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.calibration ?? null, outlines = plan.outlines ?? []) {
+  const { imageWidth, imageHeight } = plan
+  const precise = calibration || outlines.length > 0 || furniture.some(item => !Number.isInteger(item.scale))
+  const data = { type: "bluaxoon-floor", version: precise ? 3 : furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
+  if (precise) data.calibration = calibration
+  if (outlines.length) data.outlines = outlines
+  if (precise || furniture.length) data.furniture = furniture
   return new Blob([JSON.stringify(data)], { type: "application/json" })
 }
 
@@ -100,11 +108,22 @@ export async function readFloorPlan(file) {
   const valid = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
   try {
     if (file.size > 2 * 1024 * 1024) throw new Error()
-    const { type, version, imageWidth, imageHeight, walls, furniture } = JSON.parse(await file.text())
+    const { type, version, imageWidth, imageHeight, walls, furniture, calibration, outlines } = JSON.parse(await file.text())
     const plan = { imageWidth, imageHeight }
-    if (type !== "bluaxoon-floor" || ![1, 2].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
+    if (type !== "bluaxoon-floor" || ![1, 2, 3].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
         ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
-    plan.furniture = version === 2 ? readFurniture(furniture, plan) : []
+    if (version === 3 && calibration !== null) {
+      if (!validCalibration(calibration)) throw new Error()
+      plan.calibration = { metersPerPixel: calibration.metersPerPixel, unit: calibration.unit }
+    }
+    if (version === 3 && outlines !== undefined) {
+      if (!Array.isArray(outlines) || outlines.length > outlineLimit) throw new Error()
+      plan.outlines = outlines.map(points => {
+        if (!outlineRoom(points, plan)) throw new Error()
+        return points.map(({ x, y }) => ({ x, y }))
+      })
+    }
+    plan.furniture = version >= 2 ? readFurniture(furniture, plan, version === 3) : []
     plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening }) => {
       const wall = { x1, x2, y1, y2, thickness, height }
       if (![x1,x2,y1,y2].every(n => valid(n, 0, 1)) || !wallLength(wall, plan) ||

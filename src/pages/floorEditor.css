@@ -7,8 +7,9 @@
 .floor-editor .live-3d { position: absolute; top: 9px; left: 10px; color: var(--muted);
   font-size: 11px; font-weight: 650; pointer-events: none; }
 .floor-tabs { display: flex; padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 10px; }
-.floor-tabs button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px;
-  min-height: 36px; font-size: 13px; font-weight: 700; border-radius: 7px; color: var(--muted); }
+.floor-tabs button { flex: 1 0 auto; display: flex; justify-content: center; align-items: center; gap: 4px;
+  min-height: 36px; font-size: 12px; font-weight: 700; border-radius: 7px; color: var(--muted); }
+.floor-tabs svg { width: 14px; }
 .floor-tabs button:hover { color: white; }
 .floor-tabs button[aria-pressed=true] { background: #2d2e32; color: #ff9964; }
 .floor-editor .furnishings { min-width: 0; }
@@ -39,6 +40,31 @@
 .floor-editor .floor-details .tool-group { grid-template-columns: minmax(0,1fr); padding-top: 14px; }
 .floor-editor .floor-details p { font-size: 12px; line-height: 1.55; }
 .floor-editor .wall-settings select { width: 100%; }
+.plan-board .measuring [data-wall] { cursor: pointer; }
+.measure-heading, .scale-line, .room-total, .room-list li { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.floor-editor .measure-heading h2, .floor-editor .room-total h2 { margin: 0; }
+.floor-editor .measurements select { width: 100%; }
+.measurements .toggle-row button, .measurements .scale-line button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+.measurements .scale-line button { background: none; color: var(--muted); border: none; padding-right: 0; }
+.scale-line { font-size: 12px; color: #ffab73; }
+.room-total { border-top: 1px solid var(--line); padding-top: 12px; flex-wrap: wrap; }
+.room-total strong { color: #a7ebc9; font-size: 18px; }
+.room-list { list-style: none; padding: 0; margin: 0; max-height: 180px; overflow-y: auto; }
+.room-list li { padding: 6px 0; font-size: 13px; color: var(--muted); }
+.room-list b { font-variant-numeric: tabular-nums; color: #e0e5ee; }
+.measurements .room-list button { padding: 2px 5px; min-height: 28px; }
+.room-list button svg { width: 14px; }
+.dimension-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px; }
+.dimension-form label { font-size: 12px; color: var(--muted); display: grid; gap: 6px; }
+.dimension-form input { background: #101215; color: #fff; padding: 8px; border-radius: 8px; width: 100%;
+  min-width: 0; height: 38px; font-size: 14px; border: 1px solid #474a50; }
+.floor-editor .dimension-form button, .floor-editor .dimension-form select { padding: 6px 9px; font-size: 12px; min-height: 38px; gap: 4px; }
+.floor-editor .dimension-form button { background: var(--orange); color: #191919; }
+.floor-editor .dimension-form button svg { width: 16px; }
+.floor-editor .dimension-form p, .floor-editor .measured-piece [role=alert] { grid-column: 1 / -1; color: #ffa784; }
+.measured-piece { display: grid; gap: 5px; }
+.measured-piece strong { font-size: 14px; color: #a7ebc9; font-variant-numeric: tabular-nums; }
+.measured-piece .dimension-form { grid-template-columns: auto minmax(0,1fr) auto; }
 .floor-editor .wall-settings .remove-wall { color: #ffac92; }
 .wall-settings .toggle-row button { padding-inline: 4px; font-size: 12px; }
 .plan-options label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
@@ -58,6 +84,7 @@
 .plan-stage .plan-switch button[aria-pressed=true] { color: #161719; background: var(--orange); }
 .plan-switch button,.plan-tools button { padding-inline: 12px; }
 .plan-tools { align-self: center; margin-top: -45px; }
+.trace-tools span { padding: 0 6px; color: var(--muted); font-size: 12px; }
 .plan-stage svg.lucide { width: 16px; height: 16px; }
 .plan-board { flex: 1; min-height: 0; overflow: hidden; position: relative; margin: 10px 16px 0; }
 .plan-board>svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
@@ -75,6 +102,9 @@
 @media (max-width: 1190px) {
   .plan-tools { margin-top: 8px; }
 }
+@media (max-width: 1250px) {
+  .measure-tools, .trace-tools { margin-top: 8px; }
+}
 @media (max-width: 880px) {
   .floor-editor .floor-scene { inset: 0 0 35% 0; }
   .floor-editor.editing .floor-scene { display: none; }
@@ -90,6 +120,10 @@
   .floor-editor .floor-details .tool-group { margin-block: 10px; padding-top: 10px; }
 }
 @media (max-width: 400px) {
+  .measure-tools button svg { display: none; }
+  .measure-tools, .trace-tools { gap: 1px; }
+  .plan-stage .measure-tools button, .plan-stage .trace-tools button { padding: 0 5px; font-size: 11px; }
+  .floor-tabs button svg { display: none; }
   .plan-switch button svg { display: none; }
   .plan-tools button { padding-inline: 6px; }
 }

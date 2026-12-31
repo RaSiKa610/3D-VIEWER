@@ -34,6 +34,7 @@ import { attachSection, sectionAxes, startSection, updateSection } from "./cross
 import StudioLight from "./StudioLight"
 import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { disposeUpload, viewerModel, setWireframe as applyWireframe } from "./modelUpload"
+import { loadHint } from "./modelFormats"
 import { applyPartVisibility, focusMesh, highlightMesh, isMeshClick, setPlayback, stopOrbit } from "./viewerControls"
 import ViewerCamera from "./ViewerCamera"
 import ViewPresets from "./ViewPresets.jsx"
@@ -162,9 +163,7 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
   )
 }
 
-function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
-  const { scene, animations, parser } = useGLTF(url)
-  useEffect(() => () => disposeUpload(scene), [scene])
+function AnimatedModel({ scene, animations, actionRef, onAnimationReady, playing, ...props }) {
   const { actions } = useAnimations(animations, scene)
   const action = animations.length ? actions[animations[0].name] : null
   useEffect(() => {
@@ -180,7 +179,41 @@ function GLTFModel({ url, actionRef, onAnimationReady, playing, ...props }) {
   useLayoutEffect(() => {
     if (action) setPlayback(action, playing)
   }, [action, playing])
-  return <FittedModel object={scene} parser={parser} {...props} />
+  return <FittedModel object={scene} {...props} />
+}
+
+function GLTFModel({ url, ...props }) {
+  const { scene, animations, parser } = useGLTF(url)
+  useEffect(() => () => disposeUpload(scene), [scene])
+  return <AnimatedModel scene={scene} animations={animations} parser={parser} {...props}/>
+}
+
+function AdditionalModel({ upload, animation, ...props }) {
+  const [result, setResult] = useState(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    let object
+    async function load() {
+      const { readAdditionalModel } = await import("./additionalModels")
+      if (controller.signal.aborted) return
+      object = await readAdditionalModel(upload, controller.signal)
+      if (object) setResult({ object })
+    }
+    load().catch(error => {
+      if (!controller.signal.aborted) setResult({ error })
+    })
+    return () => {
+      controller.abort()
+      if (object) disposeUpload(object)
+    }
+  }, [upload])
+
+  if (result?.error) throw result.error
+  if (!result) return props.onSelect ? <Html center><div className="loader">Reading {upload.format.toUpperCase()}…</div></Html> : null
+  if (upload.format === "fbx") {
+    return <AnimatedModel scene={result.object} animations={result.object.animations} {...animation} {...props}/>
+  }
+  return <FittedModel object={result.object} {...props}/>
 }
 
 function IndexedModel({ geometry, ...props }) {
@@ -221,7 +254,8 @@ function Model({ upload, animation, ...props }) {
   if (upload.sample) return <Sample finish={upload.sample} {...props}/>
   if (upload.geometry) return <IndexedModel geometry={upload.geometry} {...props}/>
   if (upload.format === "obj") return <OBJModel url={upload.url} {...props}/>
-  return <GLTFModel url={upload.url} {...animation} {...props}/>
+  if (upload.format === "glb") return <GLTFModel url={upload.url} {...animation} {...props}/>
+  return <AdditionalModel upload={upload} animation={animation} {...props}/>
 }
 
 const originalParts = { hidden: [], isolated: null }
@@ -236,7 +270,7 @@ function ReferenceModel({ comparison, update }) {
   return (
     <LoadBoundary fallback={null} onError={() => {
       update(current => current?.upload === upload
-        ? { ...current, error: "Could not load model B. Choose a valid OBJ or GLB with mesh geometry." } : current)
+        ? { ...current, error: "Could not load model B. " + loadHint(upload.format) } : current)
     }}>
       <Suspense fallback={null}>
         <Model upload={upload} onModel={ready} wireframe={wireframe}
@@ -263,6 +297,7 @@ function Viewer({ upload, onReset }) {
   const [inAR, setInAR] = useState(false)
   const [comparison, setComparison] = useState(null)
   const stats = model?.stats
+  const cloud = stats?.meshCount === 0
   const actionRef = useRef(null)
   const [wireframe, setWireframe] = useState(false)
   const [hasAnimation, setHasAnimation] = useState(false)
@@ -494,10 +529,13 @@ function Viewer({ upload, onReset }) {
           <ProjectTools upload={upload} model={model} disabled={!stats || !!draft}
             snapshot={snapshot} onRestore={restore}/>
         </div>
-        <PartsPanel model={model} parts={parts} selected={selected} locked={locked}
+        {!cloud && <PartsPanel model={model} parts={parts} selected={selected} locked={locked}
           onSelect={pickPart} onVisibility={changeParts} onFocus={framePart}
-          history={history} onStep={step} blocked={blocked} picking={!!measure || annotating}/>
-        <div className="viewer-tools">
+          history={history} onStep={step} blocked={blocked} picking={!!measure || annotating}/>}
+        {cloud ? <div className="display-tool">
+          <h2>Point cloud</h2>
+          <p>This PLY contains points without faces. You can inspect, compare and capture it. Surface tools need a mesh.</p>
+        </div> : <div className="viewer-tools">
           <button className="measure-toggle" disabled={!stats || !!fullyClipped || !!draft} onClick={toggleMeasure} aria-pressed={!!measure}>
             {measure ? <><Check/>Done</> : <><Ruler/>Measure</>}
           </button>
@@ -511,7 +549,7 @@ function Viewer({ upload, onReset }) {
               {showLabels ? <Eye/> : <EyeOff/>}
             </button>
           )}
-        </div>
+        </div>}
         {annotating && (
           <AnnotationTools labels={labels} draft={draft} onEdit={openAnnotations} onSave={saveLabel}
             onCancel={() => setDraft(null)} onDelete={id => record("labels", labels.filter(item => item.id !== id), "delete label")}/>
@@ -530,13 +568,13 @@ function Viewer({ upload, onReset }) {
           <button className="compare-start" disabled={!stats || !!draft || !!fullyClipped} onClick={compare}>
             <Columns2/>Compare models
           </button>
-          <ARPreview model={model} upload={upload} edits={edits} sourceUnit={units.source}
-            disabled={!stats || !!draft} onActive={setInAR}/>
-          <div className="toggle-row">
+          {!cloud && <ARPreview model={model} upload={upload} edits={edits} sourceUnit={units.source}
+            disabled={!stats || !!draft} onActive={setInAR}/>}
+          {!cloud && <div className="toggle-row">
             <button aria-pressed={!wireframe} onClick={() => setWireframe(false)}><Box/>Solid</button>
             <button aria-pressed={wireframe} onClick={() => setWireframe(true)}><ScanLine/>Wireframe</button>
-          </div>
-          {stats && !measure && (
+          </div>}
+          {stats && !cloud && !measure && (
             <div className="display-tool">
               <button aria-pressed={!!section} onClick={() => changeSection(section ? null : startSection(stats))}>
                 <Slice/>{section ? (filtered ? "Clear cut" : "Show full model") : "Cross-section"}
@@ -562,7 +600,7 @@ function Viewer({ upload, onReset }) {
           {section && measure && (
             <div className="display-tool"><p>{section.axis.toUpperCase()} cut at {section.position}%. Finish measuring to adjust.</p></div>
           )}
-          {stats && !measure && (
+          {stats && !cloud && !measure && (
             <div className="display-tool">
               <button disabled={stats.meshCount < 2 || stats.hasSkin} aria-pressed={expanded}
                 onClick={() => {
@@ -587,7 +625,7 @@ function Viewer({ upload, onReset }) {
               )}
             </div>
           )}
-          <label className="light-select">
+          {!cloud && <label className="light-select">
             Lighting
             <select value={environment} onChange={e => setEnvironment(e.target.value)}>
               <option value="local">Softbox</option>
@@ -595,7 +633,7 @@ function Viewer({ upload, onReset }) {
                 <option key={name} value={name}>{name[0].toUpperCase() + name.slice(1)}</option>
               ))}
             </select>
-          </label>
+          </label>}
         </div>
         <div className="tool-group">
           <h2>Camera</h2>
@@ -627,8 +665,8 @@ function Viewer({ upload, onReset }) {
           </div>
         )}
         <div className="tool-group actions">
-          <ExportModel upload={upload} model={model} edits={edits} sourceUnit={units.source}
-            filtered={filtered} disabled={!stats || !!draft}/>
+          {!cloud && <ExportModel upload={upload} model={model} edits={edits} sourceUnit={units.source}
+            filtered={filtered} disabled={!stats || !!draft}/>}
           <button disabled={!stats || !!fullyClipped || !!draft} onClick={takeScreenshot}><Camera/>Screenshot</button>
           <button className="primary-btn" onClick={onReset}><Upload/>Open another</button>
         </div>
@@ -649,9 +687,11 @@ function Viewer({ upload, onReset }) {
         ) : stats && (
           <div className="stats-panel" aria-live="polite">
             <div className="model-stats">
-              <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
-              <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
-              <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
+              {cloud ? <span>Points <b>{stats.vertexCount.toLocaleString()}</b></span> : <>
+                <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
+                <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
+                <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
+              </>}
             </div>
             {fullyClipped && <p className="selection">Model hidden. Move the slider or flip the cut.</p>}
             {selected && (
@@ -702,7 +742,7 @@ function Viewer({ upload, onReset }) {
           <LoadBoundary fallback={
             <Html center>
               <div role="alert" style={{ width: 260, textAlign: "center" }}>
-                <p>Could not load {upload.name}. Choose a valid OBJ or GLB with mesh geometry.</p>
+                <p>Could not load {upload.name}. {loadHint(upload.format)}</p>
                 <button className="primary-btn" onClick={onReset}>Choose another file</button>
               </div>
             </Html>

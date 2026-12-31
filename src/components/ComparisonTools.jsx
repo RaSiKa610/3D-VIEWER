@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Box, Columns2, Headphones, Link2, Link2Off, RotateCcw, ScanLine, Upload, X } from "lucide-react"
 import LargeObjUpload from "./LargeObjUpload"
 import { createUpload } from "./modelUpload"
+import { modelAccept, modelLimits } from "./modelFormats"
 import { triangleDifference } from "./compareViews"
 import useUploadCleanup from "./useUploadCleanup"
 import ViewPresets from "./ViewPresets.jsx"
@@ -11,13 +12,15 @@ function Stats({ stats, format, original }) {
   return (
     <div className="compare-stats">
       <div>
-        <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
-        <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
-        <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
+        {stats.meshCount === 0 ? <span>Points <b>{stats.vertexCount.toLocaleString()}</b></span> : <>
+          <span>Meshes <b>{stats.meshCount.toLocaleString()}</b></span>
+          <span>Vertices <b>{stats.vertexCount.toLocaleString()}</b></span>
+          <span>Triangles <b>{stats.triangleCount.toLocaleString()}</b></span>
+        </>}
       </div>
       <div>
         <span title="Original bounds along X, Y and Z">{size} {format === "glb" ? "m" : "model units"}</span>
-        {original && <em>{triangleDifference(original, stats)}</em>}
+        {original?.meshCount > 0 && stats.meshCount > 0 && <em>{triangleDifference(original, stats)}</em>}
       </div>
     </div>
   )
@@ -66,7 +69,8 @@ export default function ComparisonTools({ comparison, update, upload, stats }) {
           {linked ? <Link2/> : <Link2Off/>}{linked ? "Linked" : "Independent"}
         </button>
         <button onClick={() => pairRef.current?.reset()} title="Fit both models"><RotateCcw/>Reset</button>
-        <button aria-pressed={wireframe} onClick={() => change({ wireframe: !wireframe })}>
+        <button aria-pressed={wireframe} disabled={!stats.meshCount && !comparison.stats?.meshCount}
+          onClick={() => change({ wireframe: !wireframe })}>
           <ScanLine/>Wireframe
         </button>
         <button className="compare-exit" onClick={() => update(null)}><X/>Exit</button>
@@ -85,14 +89,14 @@ export default function ComparisonTools({ comparison, update, upload, stats }) {
             <b>B</b><h3 title={other?.name}>{other?.name || "Second model"}</h3>
             {other && <button onClick={() => replace(null)}><X/>Remove</button>}
           </div>
-          <input ref={input} type="file" hidden accept=".obj,.glb"
+          <input ref={input} type="file" hidden accept={modelAccept}
             onChange={e => { choose(e.target.files[0]); e.target.value = "" }}/>
           <div className="compare-orbit" ref={b}/>
           {!other ? (
             <div className="compare-empty">
               <Box/>
               <strong>Drop a second model here</strong>
-              <p>OBJ up to 256 MiB · GLB up to 30 MiB</p>
+              <p>{modelLimits}</p>
               <div>
                 <button className="primary-btn" onClick={browse}><Upload/>Choose file</button>
                 <button className="secondary-btn" onClick={() => replace({

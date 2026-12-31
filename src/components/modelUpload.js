@@ -1,12 +1,13 @@
 import { Box3, Vector3 } from "three"
 import { meshDetails } from "./viewerControls.js"
+import { glbLimitMiB, modelFormat } from "./modelFormats.js"
 
-export const glbLimitMiB = 30
+export { glbLimitMiB }
 
 // Object URLs are opaque. Keep the original format alongside the URL.
 export function createUpload(file) {
-  const format = /\.(obj|glb)$/i.exec(file.name)?.[1].toLowerCase()
-  if (!format) throw new Error("Choose a .obj or .glb file. Export .gltf as a single .glb first.")
+  const format = modelFormat(file.name)
+  if (!format) throw new Error("Choose a GLB, OBJ, STL, PLY or FBX file. Export .gltf as a single .glb first.")
   if (!file.size) throw new Error("The selected file is empty.")
   const limit = format === "obj" ? 256 : glbLimitMiB
   if (file.size > limit * 1024 * 1024) {
@@ -16,7 +17,9 @@ export function createUpload(file) {
   if (format === "obj" && file.size > 30 * 1024 * 1024) {
     return { name: file.name, format, file }
   }
-  return { name: file.name, format, source: file, url: URL.createObjectURL(file) }
+  const upload = { name: file.name, format, source: file }
+  if (format === "obj" || format === "glb") upload.url = URL.createObjectURL(file)
+  return upload
 }
 
 export function measureModel(object) {
@@ -34,6 +37,7 @@ export function measureModel(object) {
     triangleCount += triangles
     labels.set(child, child.name.trim() || `Mesh ${meshCount}`)
   })
+  if (object.isPoints) vertexCount = object.geometry.attributes.position.count
   if (!vertexCount) throw new Error("No mesh geometry found.")
 
   const bounds = new Box3().setFromObject(object)

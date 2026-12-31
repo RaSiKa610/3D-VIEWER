@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Box, Upload, ArrowUpRight, ShieldCheck } from "lucide-react"
 import { createUpload } from "./modelUpload"
+import { modelAccept, modelLimits } from "./modelFormats"
 
 export default function UploadArea({ onFileSelect }) {
   const inputRef = useRef()
@@ -21,7 +22,7 @@ export default function UploadArea({ onFileSelect }) {
     <section className="import-page">
       <p className="eyebrow">Model viewer</p>
       <h1>Open a 3D model</h1>
-      <input type="file" ref={inputRef} hidden accept=".glb,.obj"
+      <input type="file" ref={inputRef} hidden accept={modelAccept}
         onChange={e => { choose(e.target.files[0]); e.target.value = "" }}/>
       <button className={"dropzone" + (dragging ? " dragging" : "")}
         onDragOver={event => { event.preventDefault(); setDragging(true) }}
@@ -30,7 +31,7 @@ export default function UploadArea({ onFileSelect }) {
         onClick={() => inputRef.current.click()}>
         <Box className="drop-icon"/>
         <strong>Drop your model here</strong>
-        <span>OBJ up to 256 MiB · GLB up to 30 MiB</span>
+        <span>{modelLimits}</span>
         <span className="primary-btn"><Upload/>Choose file</span>
       </button>
       {error && <p role="alert">{error}</p>}

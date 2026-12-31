@@ -154,7 +154,8 @@ export async function loadProject(file, upload, model) {
     }
     const { hidden, isolated, labels, materials } = data
     check([hidden, labels, materials].every(Array.isArray))
-    check(hidden.length < meshes.length && new Set(hidden).size === hidden.length)
+    check(hidden.length < Math.max(1, meshes.length) && new Set(hidden).size === hidden.length)
+    if (!meshes.length) check(data.measure === null && data.view.section === null && !data.view.wireframe)
     check(isolated === null || (!hidden.includes(isolated) && hidden.length < meshes.length - 1))
     const parts = { hidden: hidden.map(partAt), isolated: isolated === null ? null : partAt(isolated) }
     return {

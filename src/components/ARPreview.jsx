@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Download, RotateCcw, RotateCw, Scan, Smartphone, X } from "lucide-react"
 import { metersPerUnit, previewScale } from "./measurements"
+import { hasSourceUnits, modelName } from "./modelFormats"
 
 export default function ARPreview({ model, upload, edits, sourceUnit, disabled, onActive }) {
   const dialog = useRef(null)
@@ -14,7 +15,7 @@ export default function ARPreview({ model, upload, edits, sourceUnit, disabled, 
   const [busy, setBusy] = useState(false)
   const [file, setFile] = useState(null)
   const [hint, setHint] = useState("")
-  const name = upload.name.replace(/\.(obj|glb)$/i, "") + "-ar.usdz"
+  const name = modelName(upload.name) + "-ar.usdz"
   const size = model?.stats.size || []
   const scale = model ? previewScale(size, unit) : 1
   const dimensions = size.map(value => Number((value * scale * 100).toPrecision(3))).join(" × ")
@@ -25,7 +26,7 @@ export default function ARPreview({ model, upload, edits, sourceUnit, disabled, 
   async function open() {
     setMode("")
     setError("")
-    setUnit(upload.format === "obj" && sourceUnit ? sourceUnit : "fit")
+    setUnit(hasSourceUnits(upload.format) && sourceUnit ? sourceUnit : "fit")
     dialog.current.showModal()
     if (document.createElement("a").relList.supports?.("ar")) {
       setMode("apple")
@@ -105,7 +106,7 @@ export default function ARPreview({ model, upload, edits, sourceUnit, disabled, 
             <select disabled={busy} value={unit} onChange={e => { setUnit(e.target.value); setFile(null); setError("") }}>
               <option value="fit">Fit longest side to 50 cm</option>
               <option value="small">Fit longest side to 20 cm</option>
-              {upload.format === "obj" ? Object.keys(metersPerUnit).map(u => <option key={u} value={u}>OBJ unit · {u}</option>)
+              {hasSourceUnits(upload.format) ? Object.keys(metersPerUnit).map(u => <option key={u} value={u}>{upload.format.toUpperCase()} unit · {u}</option>)
                 : !upload.sample && <option value="m">File scale · meters</option>}
             </select>
           </label>

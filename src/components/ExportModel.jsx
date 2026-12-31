@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { Box, Download, X } from "lucide-react"
 import { glbLimitMiB } from "./modelUpload"
 import { metersPerUnit } from "./measurements"
+import { hasSourceUnits, modelName } from "./modelFormats"
 
 const MiB = 1024 * 1024
 
@@ -13,7 +14,7 @@ export default function ExportModel({ upload, model, edits, sourceUnit, disabled
   const [size, setSize] = useState(0)
   const [unit, setUnit] = useState("m")
   const [compressed, setCompressed] = useState(false)
-  const name = upload.name.replace(/\.(obj|glb)$/i, "") + "-edited.glb"
+  const name = modelName(upload.name) + "-edited.glb"
   const scan = upload.geometry
   const rawSize = scan ? scan.positions.byteLength + scan.normals.byteLength + scan.indices.byteLength : 0
   const large = rawSize > glbLimitMiB * MiB
@@ -60,14 +61,15 @@ export default function ExportModel({ upload, model, edits, sourceUnit, disabled
           <strong><Box/>{name}</strong>
           <p>Download the assembled model with your material and color edits. Cuts, wireframe, labels and measurements stay in the viewer.</p>
           {filtered && <p className="export-warning">All parts will be included, even those currently hidden.</p>}
-          {upload.format === "obj" && (
+          {upload.format === "fbx" && <p>The FBX exports as a static pose. Animation and rigging stay in the original file.</p>}
+          {hasSourceUnits(upload.format) && (
             <>
-              <label className="light-select">OBJ file unit
+              <label className="light-select">{upload.format.toUpperCase()} file unit
                 <select value={unit} disabled={busy} onChange={e => { setUnit(e.target.value); setSize(0) }}>
                   {Object.keys(metersPerUnit).map(u => <option key={u}>{u}</option>)}
                 </select>
               </label>
-              <p>GLB uses meters. Choose the unit used to create the OBJ. Choosing m keeps the original numbers.</p>
+              <p>GLB uses meters. Choose the original file unit. Choosing m keeps the original numbers.</p>
             </>
           )}
           {scan && (

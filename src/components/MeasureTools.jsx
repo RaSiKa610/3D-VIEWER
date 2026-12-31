@@ -1,5 +1,6 @@
 import { Ruler, DraftingCompass, Undo2, Trash2 } from "lucide-react"
 import { formatLength, metersPerUnit } from "./measurements"
+import { hasSourceUnits } from "./modelFormats"
 
 export function MeasureSettings({ measure, setMeasure, format, size, units, setUnits, snap, setSnap }) {
   const options = Object.keys(metersPerUnit).map(unit => <option key={unit}>{unit}</option>)
@@ -17,8 +18,8 @@ export function MeasureSettings({ measure, setMeasure, format, size, units, setU
         <input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)}/>
         Snap to nearest vertex
       </label>
-      {format === "obj" && (
-        <label className="light-select">OBJ file unit
+      {hasSourceUnits(format) && (
+        <label className="light-select">{format.toUpperCase()} file unit
           <select value={units.source} onChange={e => setUnits({ source: e.target.value, display: e.target.value })}>
             <option value="">Unknown</option>
             {options}

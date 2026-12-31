@@ -1,10 +1,11 @@
 import { useRef, useState } from "react"
+import { modelName } from "./modelFormats"
 import { Download, FolderOpen, FileJson, X } from "lucide-react"
 
 function download(blob, name) {
   const link = document.createElement("a")
   link.href = URL.createObjectURL(blob)
-  link.download = name.replace(/\.(obj|glb)$/i, "") + ".bluaxoon.json"
+  link.download = modelName(name) + ".bluaxoon.json"
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }

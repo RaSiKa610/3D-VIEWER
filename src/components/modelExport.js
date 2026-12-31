@@ -189,10 +189,15 @@ async function scanGlb(upload, model, edits, scale, compressed) {
 export async function exportModel(upload, model, edits, { unit = "m", compressed = false } = {}) {
   if (upload.format === "glb") return editedGlb(upload.source, model.parser, edits)
   const scale = metersPerUnit[unit]
-  if (typeof scale !== "number") throw new Error("Choose a valid OBJ unit.")
+  if (typeof scale !== "number") throw new Error("Choose a valid file unit.")
   if (upload.geometry) return scanGlb(upload, model, edits, scale, compressed)
   const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js")
-  const scene = staticCopy(model, edits, scale)
+  let scene
+  if (upload.format === "fbx") {
+    const { assembledMeshes } = await import("./arModel.js")
+    scene = assembledMeshes(model, edits)
+    scene.scale.setScalar(scale)
+  } else scene = staticCopy(model, edits, scale)
   const bytes = await new GLTFExporter().parseAsync(scene, { binary: true, onlyVisible: false })
   if (!bytes?.byteLength) throw new Error("Could not create a GLB. Try a smaller model.")
   return new Blob([bytes], { type: glbType })

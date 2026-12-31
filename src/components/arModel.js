@@ -8,6 +8,8 @@ function geometryFor(mesh) {
   const geometry = new BufferGeometry()
   const source = mesh.geometry
   geometry.attributes = { ...source.attributes }
+  geometry.deleteAttribute("skinIndex")
+  geometry.deleteAttribute("skinWeight")
   geometry.index = source.index
   geometry.groups = source.groups.slice()
   if (mesh.isSkinnedMesh || mesh.morphTargetInfluences?.some(Boolean)) {
@@ -25,7 +27,7 @@ function geometryFor(mesh) {
   return geometry
 }
 
-export function arModel(model, edits, unit) {
+export function assembledMeshes(model, edits, maxParts = Infinity) {
   const materialFor = snapshotMaterials(model, edits)
   const content = new Group()
   const instance = new Matrix4()
@@ -36,7 +38,7 @@ export function arModel(model, edits, unit) {
       const geometry = geometryFor(node)
       const material = materialFor(node)
       const count = node.isInstancedMesh ? node.count : 1
-      if (content.children.length + count > 10000) throw new Error("Try a model with fewer parts for AR.")
+      if (content.children.length + count > maxParts) throw new Error("Try a model with fewer parts for AR.")
       for (let i = 0; i < count; i++) {
         const mesh = new Mesh(geometry, material)
         mesh.name = node.name
@@ -56,6 +58,11 @@ export function arModel(model, edits, unit) {
     for (const child of node.children) visit(child, matrix)
   }
   visit(model.object, new Matrix4())
+  return content
+}
+
+export function arModel(model, edits, unit) {
+  const content = assembledMeshes(model, edits, 10000)
   const box = new Box3().setFromObject(content, true)
   const scale = previewScale(box.getSize(new Vector3()).toArray(), unit)
   box.getCenter(content.position).negate()

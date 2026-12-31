@@ -1,6 +1,6 @@
 import { Vector3 } from "three"
 import { sectionAxes } from "./crossSection.js"
-import { metersPerUnit } from "./measurements.js"
+import { metersPerUnit, surfaceMode } from "./measurements.js"
 import { emptyEdits, slotKey } from "./materials.js"
 
 const limit = 2 * 1024 * 1024
@@ -59,14 +59,16 @@ export async function saveProject(upload, model, state) {
     labels: labels.map(({ title, color, note, anchor }) => ({
       title, color, note, anchor: { ...anchor, mesh: ids.get(anchor.mesh) },
     })),
-    measure: measure && { mode: measure.mode, points: measure.points.map(p => p.toArray()) },
+    measure: measure && (surfaceMode(measure.mode)
+      ? { mode: measure.mode, mesh: measure.mesh ? ids.get(measure.mesh) : null, points: [] }
+      : { mode: measure.mode, points: measure.points.map(p => p.toArray()) }),
   }
   const file = new Blob([JSON.stringify(document)], { type: "application/json" })
   checkSize(file)
   return file
 }
 
-function readView(view, measure, stats, format) {
+function readView(view, measure, stats, format, meshAt) {
   const { position, target, time, playing, locked, wireframe, environment, spread,
     axis, section, showLabels, units, snap } = view
   check([playing, locked, wireframe, showLabels, snap].every(v => typeof v === "boolean"))
@@ -89,8 +91,14 @@ function readView(view, measure, stats, format) {
   if (!format) check(units.source === "")
   if (measure !== null) {
     const { mode, points } = measure
-    check(["distance", "angle"].includes(mode) && Array.isArray(points) && points.length <= (mode === "angle" ? 3 : 2))
-    measure = { mode, points: points.map(vector) }
+    check(Array.isArray(points))
+    if (surfaceMode(mode)) {
+      check(points.length === 0)
+      measure = { mode, points: [], mesh: measure.mesh === null ? null : meshAt(measure.mesh) }
+    } else {
+      check(["distance", "angle"].includes(mode) && points.length <= (mode === "angle" ? 3 : 2))
+      measure = { mode, points: points.map(vector) }
+    }
   }
   return { position, target, orthoZoom, time, playing, locked, wireframe, environment, spread, axis, section,
     showLabels, units, snap, measure }
@@ -159,7 +167,7 @@ export async function loadProject(file, upload, model) {
     check(isolated === null || (!hidden.includes(isolated) && hidden.length < meshes.length - 1))
     const parts = { hidden: hidden.map(partAt), isolated: isolated === null ? null : partAt(isolated) }
     return {
-      ...readView(data.view, data.measure, model.stats, upload.format), parts,
+      ...readView(data.view, data.measure, model.stats, upload.format, meshAt), parts,
       edits: readMaterials(materials, meshAt),
       labels: labels.map((item, i) => readLabel(item, i, meshAt)),
     }

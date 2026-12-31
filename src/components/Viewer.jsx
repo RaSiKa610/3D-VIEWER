@@ -13,6 +13,7 @@ import {
   Ruler, Check, Layers, Slice, ArrowLeftRight, MapPin, Eye, EyeOff, Columns2,
 } from "lucide-react"
 import { MeasureGuide, MeasureSettings } from "./MeasureTools"
+import useSurfaceMeasurement from "./useSurfaceMeasurement"
 import AnnotationTools from "./AnnotationTools"
 import ProjectTools from "./ProjectTools"
 import ExportModel from "./ExportModel"
@@ -334,6 +335,9 @@ function Viewer({ upload, onReset }) {
     return { source, display: source }
   })
   const label = measure ? measurementLabel(measure, stats.scale, units) : ""
+  const surface = useSurfaceMeasurement(model, parts, measure, units)
+  const measuredMesh = surface?.mesh
+  const measuredPart = useMemo(() => measuredMesh ? { mesh: measuredMesh } : null, [measuredMesh])
 
   const controlsRef = useRef()
   const canvasRef = useRef(null)
@@ -384,7 +388,8 @@ function Viewer({ upload, onReset }) {
     if (!canvas) return
     const link = document.createElement("a")
     link.download = "screenshot.png"
-    link.href = screenshotCanvas(canvas, overlay.current?.querySelector("canvas")).toDataURL("image/png")
+    const reading = surface?.ready ? { label: surface.name + " · " + surface.label, scope: surface.scope } : null
+    link.href = screenshotCanvas(canvas, overlay.current?.querySelector("canvas"), reading).toDataURL("image/png")
     link.click()
   }
 
@@ -439,10 +444,16 @@ function Viewer({ upload, onReset }) {
     setAnnotating(false)
     setSelected(null)
     setSpread(null)
-    setMeasure({ mode: "distance", points: [] })
+    setMeasure({ mode: "distance", points: [], mesh: selected?.mesh ?? null })
   }
 
   function handleMeasure(event, plane) {
+    if (surface) {
+      if (surface.visible.length > 1 && surface.visible.includes(event.object)) {
+        setMeasure({ ...measure, mesh: event.object === surface.mesh ? null : event.object })
+      }
+      return
+    }
     const point = pickPoint(event, snap, plane)
     setMeasure(current => addPoint(current, point))
   }
@@ -483,7 +494,7 @@ function Viewer({ upload, onReset }) {
       ...cameraSnapshot(controls),
       time: actionRef.current?.time ?? null, playing: isPlaying && !annotating,
       locked, wireframe, environment, spread, axis, section, parts, edits, labels, showLabels,
-      measure, units, snap,
+      measure: surface ? { ...measure, mesh: surface.mesh } : measure, units, snap,
     }
   }
 
@@ -515,7 +526,7 @@ function Viewer({ upload, onReset }) {
   const modelProps = {
     onModel: setModel, spread, axis, section, parts, edits, overlay,
     wireframe: comparison?.wireframe ?? wireframe,
-    selected: comparison ? null : selected, onSelect: comparison ? null : setSelected,
+    selected: comparison ? null : measuredPart || selected, onSelect: comparison ? null : setSelected,
     pins: comparison ? [] : pins, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
   }
 
@@ -556,6 +567,7 @@ function Viewer({ upload, onReset }) {
         )}
         {measure && (
           <MeasureSettings measure={measure} setMeasure={setMeasure} format={upload.format}
+            surface={surface} model={model} cut={!!section}
             size={stats.size} units={units} setUnits={setUnits} snap={snap} setSnap={setSnap}/>
         )}
         {selected?.editing && (
@@ -679,7 +691,7 @@ function Viewer({ upload, onReset }) {
         {comparison ? (
           <ComparisonTools comparison={comparison} update={setComparison} upload={upload} stats={stats}/>
         ) : measure ? (
-          <MeasureGuide measure={measure} setMeasure={setMeasure} label={label}/>
+          <MeasureGuide measure={measure} setMeasure={setMeasure} label={label} surface={surface}/>
         ) : annotating ? (
           <div className="annotation-hint" role="status">
             <MapPin/>{draft ? "Enter a title and optional note" : fullyClipped ? "Move the cut to reveal the model" : "Pick a point on the model"}
@@ -759,7 +771,7 @@ function Viewer({ upload, onReset }) {
               <ReferenceModel key={comparison.revision} comparison={comparison} update={setComparison}/>
             </ComparisonScene>
           )}
-          {!comparison && measure && (
+          {!comparison && measure && !surface && (
             <Suspense fallback={null}>
               <MeasurementMarks points={measure.points} label={label}/>
             </Suspense>

@@ -259,6 +259,19 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .pin-layer button:hover:enabled { box-shadow: 0 0 0 2px #ffffff90; }
 .measure-settings p { color: var(--muted); font-size: 12px; line-height: 1.65; }
 .measure-settings b { display: block; font-variant-numeric: tabular-nums; color: white; }
+.measure-settings { min-width: 0; grid-template-columns: minmax(0,1fr); scroll-margin-top: 66px; }
+.measure-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.measure-modes button { justify-content: center; gap: 7px; padding: 8px 5px; }
+.surface-result { display: grid; gap: 7px; min-width: 0; padding: 13px; background: #101113;
+  border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+.surface-result>span { color: #c5c7cc; }
+.surface-result strong { color: #ffa076; font: 600 22px var(--display); font-variant-numeric: tabular-nums; }
+.surface-result select { min-width: 0; width: 100%; padding: 8px; text-overflow: ellipsis; }
+.surface-result .surface-warning { color: #ffba95; }
+.surface-guide [role=status] { padding: 6px 0; min-width: 0; font-weight: 650; }
+.surface-guide strong { margin-left: 5px; font-variant-numeric: tabular-nums; }
+.surface-guide span { display: block; color: #c4c6cb; margin-top: 3px; font-weight: 500;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .snap-option { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 34px; cursor: pointer; }
 .snap-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--orange); }
 .measuring canvas { cursor: crosshair; }
@@ -499,7 +512,11 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
     padding: 17px var(--gutter); gap: 16px; display: block; }
   .tool-group,.floor-details figure,.floor-details dl { margin: 14px 0; padding-top: 14px; }
   .tool-group { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .tool-group.measure-settings { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .sidebar:has(.measure-settings) .part-bar { position: static; }
+  .tool-group.measure-settings { grid-template-columns: minmax(0,1fr); gap: 5px; padding-top: 9px; scroll-margin-top: 10px; }
+  .measure-modes { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .measure-modes button { flex-direction: column; padding: 7px 0; gap: 3px; }
+  .surface-result { padding: 9px 12px; }
   .measure-guide { top: 8px; font-size: 12px; }
   .tool-group h2 { grid-column: 1 / -1; }
   .toggle-row { grid-column: 1 / -1; }

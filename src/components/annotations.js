@@ -67,13 +67,26 @@ export function labelRect(x, y, width, height, view, placed) {
   return best
 }
 
-export function screenshotCanvas(model, overlay) {
-  if (!overlay) return model
+export function screenshotCanvas(model, overlay, measurement) {
+  if (!overlay && !measurement) return model
   const result = model.ownerDocument.createElement("canvas")
   result.width = model.width
   result.height = model.height
   const context = result.getContext("2d")
   context.drawImage(model, 0, 0)
-  context.drawImage(overlay, 0, 0, model.width, model.height)
+  if (overlay) context.drawImage(overlay, 0, 0, model.width, model.height)
+  if (measurement) {
+    const scale = model.width / (model.clientWidth || model.width)
+    context.scale(scale, scale)
+    const width = Math.min(model.width / scale - 24, 480)
+    context.fillStyle = "#141517ed"
+    context.fillRect(12, 12, width, 56)
+    context.fillStyle = "#ff9763"
+    context.font = "bold 15px Arial"
+    context.fillText(measurement.label, 24, 35, width - 24)
+    context.fillStyle = "white"
+    context.font = "13px Arial"
+    context.fillText(measurement.scope, 24, 55, width - 24)
+  }
   return result
 }

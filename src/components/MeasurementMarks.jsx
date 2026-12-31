@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { useFrame } from "@react-three/fiber"
 import { Line } from "@react-three/drei"
 import { CanvasTexture, SRGBColorSpace } from "three"
+import { angleArc } from "./measurements"
 
 // Small camera-facing textures stay legible as the model turns. They render
 // into the existing WebGL canvas, so screenshots include the measurement.
@@ -56,10 +57,13 @@ function Badge({ point, text }) {
 
 export default function MeasurementMarks({ points, label }) {
   const [a, b, c] = points
+  const arc = useMemo(() => angleArc(points), [points])
   if (!a) return null
   return (
     <>
       {b && <Line points={points} color="#ff793d" lineWidth={2.5} renderOrder={1001}
+        transparent depthTest={false} depthWrite={false} toneMapped={false}/>}
+      {arc && <Line points={arc} color="#ffb18a" lineWidth={2} renderOrder={1001}
         transparent depthTest={false} depthWrite={false} toneMapped={false}/>}
       {points.map((point, index) => <Badge key={index} point={point}/>)}
       {label && <Badge point={c ? b : a.clone().lerp(b, 0.5)} text={label}/>}

@@ -36,7 +36,7 @@ export function openingParts(openings) {
     const inner = w - 2 * rail
     const casing = rail * 0.35
     function add(u, y, v, width, h, d, material = surface, color = paint, shade = 1, yaw = 0) {
-      parts.push({ index, x: x + u * cos + v * sin, y: y + bottom, z: z - u * sin + v * cos,
+      parts.push({ index, slot: frame.slot, x: x + u * cos + v * sin, y: y + bottom, z: z - u * sin + v * cos,
         width, height: h, depth: d, angle: angle + yaw, material, color, shade })
     }
     // Recessed jambs, head, and trim on both wall faces.

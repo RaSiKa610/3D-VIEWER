@@ -80,6 +80,10 @@
 .measured-piece .dimension-form { grid-template-columns: auto minmax(0,1fr) auto; }
 .floor-editor .wall-settings .remove-wall { color: #ffac92; }
 .wall-settings .toggle-row button { padding-inline: 4px; font-size: 12px; }
+.wall-settings .add-openings button { color: #ffad81; }
+.wall-settings .add-openings svg { width: 15px; }
+.opening-picker { display: grid; grid-template-columns: minmax(0, 1fr) 42px; gap: 6px; }
+.wall-settings .opening-picker button { justify-content: center; padding: 0; color: #ffad81; }
 .plan-options label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
 .plan-options input { accent-color: var(--orange); }
 .floor-editor .floor-details>.secondary-btn { font-size: 13px; min-height: 40px; width: 100%; }

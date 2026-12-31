@@ -2,7 +2,7 @@ import { readFurniture } from "./furniture.js"
 import { validCalibration } from "./planMeasurements.js"
 import { outlineRoom, outlineLimit } from "./planRooms.js"
 import { plainPlan, readFinish, readSurfaces } from "./planFinishes.js"
-import { readOptions } from "./openingOptions.js"
+import { openingLimit, readOpenings, withOpenings } from "./wallOpenings.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -100,12 +100,13 @@ export function editHistory(state, { type, walls = state.walls, furniture = stat
 export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.calibration ?? null,
   outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan) {
   const { imageWidth, imageHeight } = plan
-  const styled = surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(w => w.finish)
+  const multiple = walls.some(w => w.openings !== undefined)
+  const styled = multiple || surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(w => w.finish)
   const precise = styled || calibration || outlines.length > 0 || furniture.some(item => !Number.isInteger(item.scale))
   const data = { type: "bluaxoon-floor", version: precise ? 3 : furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
   if (precise) data.calibration = calibration
   if (styled) {
-    data.version = 4
+    data.version = multiple ? 5 : 4
     data.surfaces = surfaces
   }
   if (outlines.length) data.outlines = outlines
@@ -119,9 +120,9 @@ export async function readFloorPlan(file) {
     if (file.size > 2 * 1024 * 1024) throw new Error()
     const { type, version, imageWidth, imageHeight, walls, furniture, calibration, outlines, surfaces } = JSON.parse(await file.text())
     const plan = { imageWidth, imageHeight }
-    if (type !== "bluaxoon-floor" || ![1, 2, 3, 4].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
+    if (type !== "bluaxoon-floor" || ![1, 2, 3, 4, 5].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
         ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
-    if (version === 4) plan.surfaces = readSurfaces(surfaces)
+    if (version >= 4) plan.surfaces = readSurfaces(surfaces)
     if (version >= 3 && calibration !== null) {
       if (!validCalibration(calibration)) throw new Error()
       plan.calibration = { metersPerPixel: calibration.metersPerPixel, unit: calibration.unit }
@@ -134,19 +135,16 @@ export async function readFloorPlan(file) {
       })
     }
     plan.furniture = version >= 2 ? readFurniture(furniture, plan, version >= 3) : []
-    plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening, finish }) => {
+    let count = 0
+    plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening, openings, finish }) => {
       const wall = { x1, x2, y1, y2, thickness, height }
-      if (version === 4 && finish !== undefined) wall.finish = readFinish(finish)
+      if (version >= 4 && finish !== undefined) wall.finish = readFinish(finish)
       if (![x1,x2,y1,y2].every(n => valid(n, 0, 1)) || !wallLength(wall, plan) ||
           !valid(thickness, 0.000001, 1) || !valid(height, 0.005, 0.5)) throw new Error()
-      if (opening) {
-        const { kind, width, center } = opening
-        if (!["door", "window"].includes(kind) || !valid(width, 0.05, 0.9) ||
-            !valid(center, width / 2, 1 - width / 2)) throw new Error()
-        wall.opening = { kind, width, center }
-        if (opening.details !== undefined) wall.opening.details = readOptions(kind, opening.details)
-      }
-      return wall
+      const list = readOpenings({ opening, openings }, version)
+      count += list.length
+      if (count > openingLimit) throw new Error()
+      return withOpenings(wall, list)
     })
     return plan
   } catch {

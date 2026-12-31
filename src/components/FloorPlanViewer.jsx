@@ -14,13 +14,13 @@ const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect,
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
-      <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} activeItem={activeItem}
+      <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
         onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}/>
       {walking && <Suspense fallback={null}>
         <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}/>
@@ -30,7 +30,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
-  materials: styles, bridge, walking }) {
+  materials: styles, bridge, walking, activeSlot }) {
   const mountRef = useRef(null)
   const update = useRef(null)
 
@@ -176,12 +176,12 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       sun.shadow.camera.updateProjectionMatrix()
     }
 
-    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes, walk) => {
+    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes, walk, slot) => {
       const focus = inspect ? pieces[activePiece] : null
       const geometry = focus ? { boxes: [], openings: [] } : planGeometry(items, imageWidth, imageHeight)
-      const opening = inspect && !focus && geometry.openings.find(item => item.index === active)
+      const opening = inspect && !focus && geometry.openings.find(item => item.index === active && item.slot === (slot ?? 0))
       const section = opening && openingPreview(opening, centerX, centerZ)
-      const index = focus ? activePiece : opening ? "opening:" + active : null
+      const index = focus ? activePiece : opening ? "opening:" + active + ":" + opening.slot : null
       if (!meshes || inspectingIndex !== index || (focus && focus.scale / 200 !== inspectedScale) ||
           (section && section.radius !== inspectedScale)) frame(index, focus, section)
       const zoom = finishes.target ? 1.27 : 1
@@ -194,7 +194,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         : section ? [] : furnitureBoxes(pieces, { imageWidth, imageHeight })
       pickups = furnishings.update(parts, focus ? null : activePiece)
       const { boxes, openings } = section || geometry
-      meshes = materials.update(boxes, items, section ? null : active, finishes, !!focus || !!section)
+      meshes = materials.update(boxes, items, section ? null : active, finishes, !!focus || !!section, slot)
       if (walk) floor.visible = true
       meshes.push(...fixtures.update(openings))
       select = choose
@@ -217,7 +217,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       if (pickSurface) {
         if (hit) pickSurface(wall, hit.point.x / plan.width, hit.point.z / plan.depth)
       } else if (hit && wall === undefined) pickItem?.(hit.object.userData.indices[hit.instanceId])
-      else select?.(wall ?? null)
+      else select?.(wall ?? null, hit?.object.userData.slots?.[hit.instanceId])
     }
     canvas.addEventListener("pointerdown", down)
     canvas.addEventListener("pointerup", pick)
@@ -305,8 +305,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   }, [imageWidth, imageHeight, bridge])
 
   useEffect(() => {
-    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking)
-  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking])
+    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking, activeSlot)
+  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking, activeSlot])
 
   return (
     <div

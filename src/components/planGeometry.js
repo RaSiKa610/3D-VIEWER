@@ -1,5 +1,6 @@
 import { defaultHeight } from "./floorEditing.js"
 import { openingOptions } from "./openingOptions.js"
+import { leftEdge, rightEdge, wallOpenings } from "./wallOpenings.js"
 
 // Endpoints are fractions of each image axis. Thickness and height use
 // the longer side so the proportions stay consistent on rectangular plans.
@@ -20,26 +21,29 @@ export function planGeometry(walls, imageWidth = 1, imageHeight = 1) {
     const angle = -Math.atan2(dz, dx)
     const thickness = wall.thickness > 0 ? wall.thickness * size : 8
     const height = (wall.height ?? defaultHeight) * size
-    function box(start, end, bottom = 0, top = 1) {
-      if (end <= start) return
+    function box(start, end, bottom = 0, top = 1, slot) {
+      if (end - start < 1e-9) return
       const middle = (start + end) / 2
-      boxes.push({ index, x: x + dx * middle, z: z + dz * middle, y: height * (bottom + top) / 2,
+      boxes.push({ index, slot, x: x + dx * middle, z: z + dz * middle, y: height * (bottom + top) / 2,
         length: length * (end - start), angle, thickness, height: height * (top - bottom) })
     }
-    if (!wall.opening) return box(0, 1)
-    const opening = wall.opening
-    const left = opening.center - opening.width / 2
-    const right = opening.center + opening.width / 2
-    box(0, left)
-    box(right, 1)
-    const options = openingOptions(opening)
-    const bottom = opening.kind === "window" ? options.sill / 100 : 0
-    const top = options.top / 100
-    box(left, right, top, 1)
-    if (bottom) box(left, right, 0, bottom)
-    openings.push({ index, kind: opening.kind, options, x: x + dx * opening.center,
-      z: z + dz * opening.center, angle, width: opening.width * length, thickness,
-      bottom: bottom * height, top: top * height, wallHeight: height })
+    const list = wallOpenings(wall)
+    let at = 0
+    for (const opening of list) {
+      box(at, leftEdge(opening))
+      at = rightEdge(opening)
+    }
+    box(at, 1)
+    list.forEach((opening, slot) => {
+      const options = openingOptions(opening)
+      const bottom = opening.kind === "window" ? options.sill / 100 : 0
+      const top = options.top / 100
+      box(leftEdge(opening), rightEdge(opening), top, 1, slot)
+      if (bottom) box(leftEdge(opening), rightEdge(opening), 0, bottom, slot)
+      openings.push({ index, slot, kind: opening.kind, options, x: x + dx * opening.center,
+        z: z + dz * opening.center, angle, width: opening.width * length, thickness,
+        bottom: bottom * height, top: top * height, wallHeight: height })
+    })
   })
   return { width, depth, boxes, openings }
 }

@@ -128,7 +128,7 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
   }
 
   return {
-    update(boxes, walls, active, { surfaces, rooms, byRoom, target, enclosed }, inspecting) {
+    update(boxes, walls, active, { surfaces, rooms, byRoom, target, enclosed }, inspecting, activeSlot) {
       const groups = new Map()
       for (const box of boxes) {
         const finish = walls[box.index].finish ?? surfaces.walls ?? originalWall
@@ -141,6 +141,7 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
         const mesh = batch(kind, group.length)
         mesh.count = group.length
         mesh.userData.walls = group.map(entry => entry.box.index)
+        mesh.userData.slots = group.map(entry => entry.box.slot)
         const density = mesh.geometry.attributes.tileRate
         group.forEach(({ box, finish }, i) => {
           transform.position.set(box.x, box.y, box.z)
@@ -148,7 +149,8 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
           transform.scale.set(box.length, box.height, box.thickness)
           transform.updateMatrix()
           mesh.setMatrixAt(i, transform.matrix)
-          mesh.setColorAt(i, !target && box.index === active ? accent : color.set(finish.color))
+          const selected = box.index === active && (activeSlot == null || box.slot === activeSlot)
+          mesh.setColorAt(i, !target && selected ? accent : color.set(finish.color))
           density.setX(i, rate(finish))
         })
         mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = density.needsUpdate = true

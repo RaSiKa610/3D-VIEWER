@@ -1,14 +1,21 @@
 import { useState } from "react"
 import { Check, Ruler, X } from "lucide-react"
 import { wallLength } from "./floorEditing"
+import { wallOpenings } from "./wallOpenings"
 import { calibrate, dimension, furniturePercent, furnitureSize, measured } from "./planMeasurements"
+
+function openingLabel(wall) {
+  const list = wallOpenings(wall)
+  if (list.length > 1) return " · " + list.length + " openings"
+  return list.length ? " · " + (list[0].kind === "door" ? "Door" : "Window") : ""
+}
 
 export function WallPicker({ walls, plan, selected, select, scale, showOpenings }) {
   return <select aria-label="Selected wall" value={selected ?? ""}
     onChange={event => select(event.target.value === "" ? null : Number(event.target.value))}>
     <option value="">Select a wall</option>
     {walls.map((item, i) => <option value={i} key={i}>
-      Wall {i + 1}{showOpenings && item.opening ? " · " + (item.opening.kind === "door" ? "Door" : "Window") : ""} · {dimension(wallLength(item, plan), scale)}
+      Wall {i + 1}{showOpenings && openingLabel(item)} · {dimension(wallLength(item, plan), scale)}
     </option>)}
   </select>
 }

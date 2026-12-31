@@ -2,6 +2,7 @@ import { Component, createRef } from "react"
 import { canRender3D, watchGraphics } from "./webgl"
 import { FurnitureSymbol } from "./Furniture.jsx"
 import SurfaceDrawing from "./SurfaceDrawing"
+import { wallDashes, wallOpenings } from "./wallOpenings"
 
 function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [], materials }) {
   const scale = Math.max(imageWidth, imageHeight)
@@ -13,9 +14,7 @@ function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [], materials
         <line key={index}
           stroke={wall.finish?.color ?? materials?.surfaces.walls?.color}
           pathLength="1" strokeLinecap="butt"
-          strokeDasharray={wall.opening
-            ? [wall.opening.center - wall.opening.width / 2, wall.opening.width, 1, 0].join(" ")
-            : undefined}
+          strokeDasharray={wallDashes(wallOpenings(wall))}
           x1={wall.x1 * imageWidth} y1={wall.y1 * imageHeight}
           x2={wall.x2 * imageWidth} y2={wall.y2 * imageHeight}
           strokeWidth={Math.max(wall.thickness || 0, 0.003) * scale}

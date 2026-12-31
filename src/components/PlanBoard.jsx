@@ -6,6 +6,7 @@ import { FurnitureSymbol } from "./Furniture.jsx"
 import { dimension } from "./planMeasurements"
 import SurfaceDrawing from "./SurfaceDrawing"
 import OpeningSymbol from "./OpeningSymbol"
+import { leftEdge, moveOpening, wallDashes, wallOpenings } from "./wallOpenings"
 import { originalWall } from "./planFinishes"
 
 function Blueprint({ file, width, height }) {
@@ -60,7 +61,7 @@ function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel,
   return <g pointerEvents="none">{labels}</g>
 }
 
-export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit,
+export default function PlanBoard({ plan, walls, selected, select, activeSlot, draw, snapping, showSource, preview, commit,
   furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
@@ -114,12 +115,14 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     if (materials && hit) return materials.onPick(index)
     if (measuring && hit) return select(index)
     const end = Number(hit?.dataset.end) || 0
+    const slot = event.target.closest("[data-opening]")?.dataset.opening
     if (draw && walls.length >= wallLimit) return
     const from = draw ? snapPoint(point, plan, walls, tolerance) : point
     gesture.current = { pointer: event.pointerId, index, end, matrix, tolerance, from, walls, view, draw,
+      slot: slot == null ? null : Number(slot),
       startX: event.clientX, startY: event.clientY }
     svg.current.setPointerCapture(event.pointerId)
-    if (!draw && hit) select(index)
+    if (!draw && hit) select(index, gesture.current.slot)
   }
 
   function move(event) {
@@ -147,6 +150,8 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
       const to = snapPoint(point, plan, g.walls, g.tolerance, g.from)
       const wall = { x1: g.from.x, y1: g.from.y, x2: to.x, y2: to.y, thickness: 0.012 }
       g.next = wallLength(wall, plan) >= Math.max(1, g.matrix.a * 4) ? [...g.walls, wall] : null
+    } else if (g.slot !== null) {
+      g.next = g.walls.map((wall, i) => i === g.index ? moveOpening(wall, g.slot, g.from, point, plan) : wall)
     } else if (g.index !== null) {
       g.next = dragWall(g.walls, g.index, g.end, g.from, point, plan, g.tolerance)
     } else {
@@ -183,7 +188,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
       } else addPoint(snapPoint(p, plan, walls, g.tolerance))
       return
     }
-    if (g.next && g.next !== g.walls) commit(g.next, g.draw ? g.walls.length : g.index)
+    if (g.next && g.next !== g.walls) commit(g.next, g.draw ? g.walls.length : g.index, g.draw ? null : g.slot)
     else if (g.index === null && !g.moved) select(null)
   }
 
@@ -209,23 +214,28 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
         {rooms?.map(({ rings }, i) => <path key={i} fillRule="evenodd" pointerEvents="none"
           fill={i % 2 ? "#6fc8be21" : "#79b2ed23"}
           d={rings.map(ring => "M" + ring.map(p => p.x + "," + p.y).join("L") + "Z").join("")}/>)}
-        {walls.map(({ x1, x2, y1, y2, thickness, opening, finish }, i) => {
+        {walls.map(({ x1, x2, y1, y2, thickness, finish }, i) => {
           const dx = (x2 - x1) * w, dy = (y2 - y1) * h
           const length = Math.hypot(dx, dy), weight = thickness * size
-          const gap = (opening?.width ?? 0) * length
-          const start = (opening?.center ?? 0) * length - gap / 2
+          const list = wallOpenings(walls[i])
           return (
             <g key={i} data-wall={i} className={selected === i ? "selected" : ""}
               style={materials && { color: (finish ?? materials.surfaces.walls ?? originalWall).color }}
               transform={`translate(${x1 * w} ${y1 * h}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`}>
               <title>{"Wall " + (i + 1)}</title>
               {materials?.target === "wall:" + i && <line x2={length} stroke="#ff8f49" strokeWidth={weight + 6 * pixel}/>}
-              <path d={opening ? `M0 0 H${start} M${start + gap} 0 H${length}` : `M0 0 H${length}`}
-                strokeWidth={weight} stroke="currentColor" fill="none"/>
-              {opening && <g transform={`translate(${start} 0)`} stroke="currentColor" fill="none" strokeWidth={Math.min(weight / 4, size / 350)}>
-                <OpeningSymbol opening={opening} gap={gap} weight={weight}/>
-              </g>}
+              <line x2={length} pathLength="1" strokeDasharray={wallDashes(list)} strokeWidth={weight} stroke="currentColor"/>
               <line x2={length} stroke="transparent" strokeWidth={Math.max(weight, 2.2 * handle)}/>
+              {list.map((opening, slot) => {
+                const gap = opening.width * length
+                const picked = selected === i && slot === activeSlot && !measuring && !materials
+                return <g key={slot} data-opening={slot} transform={`translate(${leftEdge(opening) * length} 0)`}
+                  color={picked ? "#ff854b" : undefined} stroke="currentColor" fill="none" strokeWidth={Math.min(weight / 4, size / 350)}>
+                  <title>{`${opening.kind === "door" ? "Door" : "Window"} ${slot + 1} · Drag along wall`}</title>
+                  <line x2={gap} stroke={picked ? "#ff854b40" : "transparent"} strokeWidth={Math.max(weight, 2.2 * handle)}/>
+                  <OpeningSymbol opening={opening} gap={gap} weight={weight}/>
+                </g>
+              })}
             </g>
           )
         })}

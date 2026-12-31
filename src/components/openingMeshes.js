@@ -58,6 +58,7 @@ export function createOpeningMeshes(scene) {
         if (!mesh || group.length > mesh.instanceMatrix.count) mesh = allocate(kind, group.length, mesh)
         mesh.count = group.length
         mesh.userData.walls = group.map(p => p.index)
+        mesh.userData.slots = group.map(p => p.slot)
         group.forEach((p, i) => {
           transform.position.set(p.x, p.y, p.z)
           transform.rotation.y = p.angle

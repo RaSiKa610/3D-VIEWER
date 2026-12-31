@@ -88,7 +88,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
           x={-b.length / 2} y={-b.thickness / 2} width={b.length} height={Math.max(3, b.thickness)} fill="#e3e5e7"/>)}
         {world.footprints.map((p, i) => <rect key={i} x={-p.w} y={-p.d} width={2 * p.w} height={2 * p.d}
           transform={`translate(${p.x} ${p.z}) rotate(${-Math.atan2(p.s, p.c) * 180 / Math.PI})`} rx="4" fill="#636a72"/>)}
-        {world.openings.map(o => o.kind === "door" && <circle key={o.index} cx={o.x} cy={o.z} r="6" fill="#ffab7d"/>)}
+        {world.openings.map(o => o.kind === "door" && <circle key={o.index + ":" + o.slot} cx={o.x} cy={o.z} r="6" fill="#ffab7d"/>)}
         <g ref={marker}>
           <path d="M0 0 L-48 -68 Q0 -94 48 -68 Z" fill="#ff793e" fillOpacity=".38"/>
           <path d="M0 -25 L16 15 L0 9 L-16 15Z" fill="#ff7139" stroke="white" strokeWidth="4" strokeLinejoin="round"/>

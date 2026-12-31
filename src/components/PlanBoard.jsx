@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { Maximize, Minus, Plus } from "lucide-react"
 import { dragWall, snapPoint, wallLength, wallLimit } from "./floorEditing"
+import { placeItem } from "./furniture"
+import { FurnitureSymbol } from "./Furniture.jsx"
 
 function Blueprint({ file, width, height }) {
   const image = useRef(null)
@@ -15,9 +17,10 @@ function Blueprint({ file, width, height }) {
 const home = { x: 0.5, y: 0.5, zoom: 1 }
 const clamp = n => Math.max(0, Math.min(1, n))
 
-export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit }) {
+export default function PlanBoard({ plan, walls, selected, select, draw, snapping, showSource, preview, commit, furniture }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
+  const [hover, setHover] = useState(null)
   const gesture = useRef(null)
   const svg = useRef(null)
   const size = Math.max(w, h)
@@ -25,6 +28,7 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
   const height = h * 1.12 / view.zoom
   const handle = size * 0.011 / view.zoom
   const active = walls[selected]
+  const { items, placing } = furniture
 
   function zoom(factor, point = view) {
     const next = Math.min(10, Math.max(1, view.zoom * factor))
@@ -42,6 +46,17 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     if (event.button !== 0 || gesture.current) return
     const matrix = svg.current.getScreenCTM().inverse()
     const point = position(event, matrix)
+    const piece = event.target.closest("[data-item]")
+    if (placing || (piece && !draw)) {
+      if (placing && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return
+      const itemIndex = placing ? items.length : Number(piece.dataset.item)
+      const item = placing ?? items[itemIndex]
+      gesture.current = { pointer: event.pointerId, item, matrix, from: point, adding: !!placing }
+      svg.current.setPointerCapture(event.pointerId)
+      if (!placing) furniture.select(itemIndex)
+      else setHover(point)
+      return
+    }
     const tolerance = snapping ? Math.min(11 * matrix.a, size * 0.028) : 0
     const hit = event.target.closest("[data-wall]")
     const index = hit ? Number(hit.dataset.wall) : null
@@ -56,7 +71,22 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
 
   function move(event) {
     const g = gesture.current
+    if (!g && placing) {
+      const point = position(event, svg.current.getScreenCTM().inverse())
+      setHover(point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 ? point : null)
+      return
+    }
     if (!g || event.pointerId !== g.pointer) return
+    if (g.item) {
+      const p = position(event, g.matrix)
+      if (g.adding) setHover(p)
+      else {
+        const offset = { x: g.item.x + p.x - g.from.x, y: g.item.y + p.y - g.from.y }
+        g.next = placeItem(plan, g.item, offset)
+        furniture.preview(g.next)
+      }
+      return
+    }
     if (!g.moved && Math.hypot(event.clientX - g.startX, event.clientY - g.startY) < 3) return
     g.moved = true
     const point = position(event, g.matrix)
@@ -78,6 +108,14 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
     const g = gesture.current
     if (!g || g.pointer !== event.pointerId) return
     gesture.current = null
+    if (g.item) {
+      setHover(null)
+      furniture.preview(null)
+      if (canceled) return
+      if (g.adding && placing) furniture.add(placeItem(plan, placing, position(event, g.matrix)))
+      else if (g.next) furniture.change(g.next)
+      return
+    }
     preview(null)
     if (canceled) return
     if (g.next && g.next !== g.walls) commit(g.next, g.draw ? g.walls.length : g.index)
@@ -86,7 +124,8 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
 
   return (
     <div className="plan-board">
-      <svg ref={svg} className={draw ? "drawing" : ""} aria-label="Editable floor plan"
+      <svg ref={svg} className={draw || placing ? "drawing" : ""} aria-label="Editable floor plan"
+        onPointerLeave={() => setHover(null)}
         viewBox={`${view.x * w - width / 2} ${view.y * h - height / 2} ${width} ${height}`}
         onPointerDown={start} onPointerMove={move} onPointerUp={event => finish(event)}
         onLostPointerCapture={event => finish(event, true)} onPointerCancel={event => finish(event, true)}
@@ -120,6 +159,11 @@ export default function PlanBoard({ plan, walls, selected, select, draw, snappin
             </g>
           )
         })}
+        <g pointerEvents={draw ? "none" : undefined}>
+          {items.map((item, index) => <FurnitureSymbol key={index} item={item} index={index}
+            selected={furniture.active === index} plan={plan}/>)}
+          {placing && hover && <FurnitureSymbol item={placeItem(plan, placing, hover)} plan={plan} preview/>}
+        </g>
         {active && !draw && [1, 2].map(end => (
           <circle key={end} data-wall={selected} data-end={end} r={handle}
             cx={active["x" + end] * w} cy={active["y" + end] * h} strokeWidth={handle * 0.33}/>

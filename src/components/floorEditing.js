@@ -1,3 +1,5 @@
+import { readFurniture } from "./furniture.js"
+
 export const wallLimit = 1500
 export const defaultHeight = 0.08
 
@@ -70,25 +72,27 @@ export function dragWall(walls, index, end, from, to, plan, tolerance) {
   return result.some((item, i) => item !== walls[i] && wallLength(item, plan) < 1) ? walls : result
 }
 
-export function startHistory(walls) {
-  return { past: [], walls, future: [] }
+export function startHistory(walls, furniture = []) {
+  return { past: [], walls, furniture, future: [] }
 }
 
-export function editHistory(state, { type, walls, gesture }) {
+export function editHistory(state, { type, walls = state.walls, furniture = state.furniture, gesture }) {
   const { past, future } = state
+  const snapshot = { walls: state.walls, furniture: state.furniture }
   if (type === "undo") return !past.length ? state : {
-    past: past.slice(0, -1), walls: past.at(-1), future: [state.walls, ...future],
+    past: past.slice(0, -1), ...past.at(-1), future: [snapshot, ...future],
   }
   if (type === "redo") return !future.length ? state : {
-    past: [...past, state.walls], walls: future[0], future: future.slice(1),
+    past: [...past, snapshot], ...future[0], future: future.slice(1),
   }
-  if (walls === state.walls) return state
-  const previous = gesture && gesture === state.gesture ? past : [...past.slice(-49), state.walls]
-  return { past: previous, walls, future: [], gesture }
+  if (walls === state.walls && furniture === state.furniture) return state
+  const previous = gesture && gesture === state.gesture ? past : [...past.slice(-49), snapshot]
+  return { past: previous, walls, furniture, future: [], gesture }
 }
 
-export function saveFloorPlan({ imageWidth, imageHeight }, walls) {
-  const data = { type: "bluaxoon-floor", version: 1, imageWidth, imageHeight, walls }
+export function saveFloorPlan({ imageWidth, imageHeight }, walls, furniture = []) {
+  const data = { type: "bluaxoon-floor", version: furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
+  if (furniture.length) data.furniture = furniture
   return new Blob([JSON.stringify(data)], { type: "application/json" })
 }
 
@@ -96,10 +100,11 @@ export async function readFloorPlan(file) {
   const valid = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
   try {
     if (file.size > 2 * 1024 * 1024) throw new Error()
-    const { type, version, imageWidth, imageHeight, walls } = JSON.parse(await file.text())
+    const { type, version, imageWidth, imageHeight, walls, furniture } = JSON.parse(await file.text())
     const plan = { imageWidth, imageHeight }
-    if (type !== "bluaxoon-floor" || version !== 1 || !Array.isArray(walls) || walls.length > wallLimit ||
+    if (type !== "bluaxoon-floor" || ![1, 2].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
         ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
+    plan.furniture = version === 2 ? readFurniture(furniture, plan) : []
     plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening }) => {
       const wall = { x1, x2, y1, y2, thickness, height }
       if (![x1,x2,y1,y2].every(n => valid(n, 0, 1)) || !wallLength(wall, plan) ||

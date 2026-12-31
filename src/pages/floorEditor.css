@@ -6,6 +6,32 @@
   border: 1px solid var(--line); border-radius: 12px; }
 .floor-editor .live-3d { position: absolute; top: 9px; left: 10px; color: var(--muted);
   font-size: 11px; font-weight: 650; pointer-events: none; }
+.floor-tabs { display: flex; padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 10px; }
+.floor-tabs button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px;
+  min-height: 36px; font-size: 13px; font-weight: 700; border-radius: 7px; color: var(--muted); }
+.floor-tabs button:hover { color: white; }
+.floor-tabs button[aria-pressed=true] { background: #2d2e32; color: #ff9964; }
+.floor-editor .furnishings { min-width: 0; }
+.furnishings select { width: 100%; }
+.furniture-heading { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.furnishings .furniture-heading h2 { margin: 0; }
+.furnishings .furniture-heading button { padding: 0; border: 0; background: none; color: #ff9964;
+  font-size: 12px; min-height: 26px; gap: 4px; }
+.furniture-heading button svg { width: 14px; }
+.item-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+.furnishings .item-grid button { flex-direction: column; padding: 9px 2px; gap: 6px; font-size: 12px; }
+.item-grid svg { width: 68px; height: 32px; }
+.furnishings .toggle-row button { min-height: 36px; padding: 5px 3px; font-size: 12px; }
+.furnishings .remove-wall { color: #ffa784; }
+.item-colors { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 4px 0; }
+.furnishings .item-colors button[aria-pressed] { padding: 3px; width: 28px; min-height: 28px;
+  border: 1px solid transparent; background: var(--chip) content-box; border-radius: 50%; }
+.furnishings .item-colors button[aria-pressed=true] { border-color: var(--chip); }
+.item-colors input { cursor: pointer; padding: 1px; background: #393b3f; width: 31px; height: 28px;
+  border: 0; border-radius: 5px; }
+.plan-board [data-item] { cursor: grab; }
+.plan-board [data-item]:active { cursor: grabbing; }
+.plan-board [data-item]:hover { filter: brightness(1.12); }
 .floor-editor .floor-details .tool-group { grid-template-columns: minmax(0,1fr); padding-top: 14px; }
 .floor-editor .floor-details p { font-size: 12px; line-height: 1.55; }
 .floor-editor .wall-settings select { width: 100%; }
@@ -54,6 +80,9 @@
   .plan-stage button { height: 30px; min-width: 30px; font-size: 12px; gap: 5px; }
   .plan-switch button,.plan-tools button { padding-inline: 8px; }
   .floor-editor .floor-details { padding-block: 11px; }
+  .floor-tabs { margin-top: 10px; }
+  .item-grid { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); }
+  .item-colors { max-width: 280px; }
   .floor-editor .floor-details .tool-group { margin-block: 10px; padding-top: 10px; }
 }
 @media (max-width: 400px) {

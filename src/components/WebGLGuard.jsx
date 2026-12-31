@@ -1,7 +1,8 @@
 import { Component, createRef } from "react"
 import { canRender3D, watchGraphics } from "./webgl"
+import { FurnitureSymbol } from "./Furniture.jsx"
 
-function PlanDrawing({ walls, imageWidth, imageHeight }) {
+function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [] }) {
   const scale = Math.max(imageWidth, imageHeight)
   return (
     <svg className="plan-drawing" viewBox={`0 0 ${imageWidth} ${imageHeight}`}
@@ -17,6 +18,7 @@ function PlanDrawing({ walls, imageWidth, imageHeight }) {
           strokeWidth={Math.max(wall.thickness || 0, 0.003) * scale}
         />
       ))}
+      {furniture.map((item, i) => <FurnitureSymbol key={i} item={item} plan={{ imageWidth, imageHeight }}/>)}
     </svg>
   )
 }

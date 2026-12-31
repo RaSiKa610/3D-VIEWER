@@ -3,20 +3,22 @@ import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 
 import { planGeometry } from "./planGeometry"
+import { furnitureBoxes } from "./furniture"
 import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect }) {
-  const plan = { walls, imageWidth, imageHeight }
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect,
+  furniture = [], activeItem, onItem }) {
+  const plan = { walls, imageWidth, imageHeight, furniture }
   return (
     <WebGLGuard plan={plan}>
-      <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} />
+      <FloorPlanScene {...plan} selected={selected} onSelect={onSelect} activeItem={activeItem} onItem={onItem}/>
     </WebGLGuard>
   )
 }
 
-function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) {
+function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem }) {
   const mountRef = useRef(null)
   const update = useRef(null)
 
@@ -103,7 +105,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) 
     const wallGeo = new THREE.BoxGeometry(1, 1, 1)
     const normal = new THREE.Color(0xff7942)
     const accent = new THREE.Color(0x52cfec)
-    let meshes, boxes, select, start
+    const finish = new THREE.Color()
+    let meshes, boxes, select, pickItem, start
     const transform = new THREE.Object3D()
     let pending = 0
     function draw() {
@@ -114,9 +117,11 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) 
       })
     }
     controls.addEventListener("change", draw)
-    update.current = (items, active, choose) => {
+    update.current = (items, active, choose, pieces, activePiece, choosePiece) => {
       boxes = planGeometry(items, imageWidth, imageHeight).boxes
+      boxes.push(...furnitureBoxes(pieces, { imageWidth, imageHeight }))
       select = choose
+      pickItem = choosePiece
       if (!meshes || boxes.length > meshes.instanceMatrix.count) {
         if (meshes) {
           scene.remove(meshes)
@@ -134,7 +139,11 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) 
         transform.scale.set(box.length, box.height, box.thickness)
         transform.updateMatrix()
         meshes.setMatrixAt(i, transform.matrix)
-        meshes.setColorAt(i, box.index === active ? accent : normal)
+        if (box.itemIndex !== undefined) {
+          finish.set(box.color)
+          if (box.itemIndex === activePiece) finish.lerp(accent, 0.35)
+          meshes.setColorAt(i, finish)
+        } else meshes.setColorAt(i, box.index === active ? accent : normal)
       })
       meshes.instanceMatrix.needsUpdate = true
       if (meshes.instanceColor) meshes.instanceColor.needsUpdate = true
@@ -151,7 +160,9 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) 
       ray.setFromCamera({ x: (event.clientX - rect.left) / rect.width * 2 - 1,
         y: 1 - (event.clientY - rect.top) / rect.height * 2 }, camera)
       const [hit] = ray.intersectObject(meshes, false)
-      select?.(hit ? boxes[hit.instanceId].index : null)
+      const box = hit && boxes[hit.instanceId]
+      if (box?.itemIndex !== undefined) pickItem?.(box.itemIndex)
+      else select?.(box?.index ?? null)
     }
     canvas.addEventListener("pointerdown", down)
     canvas.addEventListener("pointerup", pick)
@@ -198,8 +209,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect }) 
   }, [imageWidth, imageHeight])
 
   useEffect(() => {
-    update.current?.(walls, selected, onSelect)
-  }, [walls, selected, onSelect, imageWidth, imageHeight])
+    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem)
+  }, [walls, selected, onSelect, furniture, activeItem, onItem, imageWidth, imageHeight])
 
   return (
     <div

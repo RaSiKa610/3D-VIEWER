@@ -97,7 +97,7 @@ function FloorPlanUpload() {
       </div>}
       <div className="import-note"><span><ShieldCheck/>Processed on the server without saving your image.</span></div>
       {!loading && <div className="floor-samples">
-        <Link className="secondary-btn" to="/floor-view?sample=studio"><DraftingCompass/>Try sample plan</Link>
+        <Link className="secondary-btn" to="/floor-view?sample=furnished"><DraftingCompass/>Try furnished plan</Link>
         <button className="secondary-btn" onClick={() => saved.current.click()}>Open saved plan</button>
         <input hidden type="file" accept=".json" ref={saved} onChange={async event => {
           const project = event.target.files[0]

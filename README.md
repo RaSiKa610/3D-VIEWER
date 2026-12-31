@@ -63,12 +63,13 @@ The 3D view preserves the source aspect ratio and uses stroke widths for relativ
 
 ### Edit a floor plan
 
-After detection choose **Edit 2D**, or open **Try sample plan** on the upload page. Toggle **Show blueprint** to trace the original image. The original detection thumbnail stays unchanged for comparison.
+After detection choose **Edit 2D**, or open **Try furnished plan** on the upload page. Toggle **Show blueprint** to trace the original image. The original detection thumbnail stays unchanged for comparison.
 
 * Drag with **Draw wall** to add a segment. Select a wall and drag its line to move it or its endpoints to resize it. **Snap** aligns new endpoints with nearby walls and keeps shared corners together. Switch it off to detach a corner. Zoom with the wheel or buttons and pan by dragging empty space when zoomed in.
 * Select a wall in 2D, in 3D or from the wall list. Adjust thickness and height in relative image pixels. Each wall segment can have one door or window opening with adjustable width and position. Openings are manual and proportional to the wall. Use separate segments for multiple openings.
 * On desktop, the small interactive 3D preview updates during edits. Choose **3D view** for the full model on any screen. Use **Delete**, **Undo**, **Redo** or **Reset layout** to correct edits. Undo and redo support Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z.
-* **Save plan** downloads a local JSON file containing dimensions and wall geometry, including openings. The source image and undo history stay out of the file. Use **Open saved plan** on the upload page to resume without sending it to the server. Save before leaving or refreshing the editor.
+* **Furniture** offers eight built-in pieces. Choose a piece and tap the 2D plan to place it. Drag to move, press **R** to rotate by 90°, or use the size, angle and color controls. **Duplicate** lets you place another copy with the same settings. Select pieces in either view or from the placed items list. The size is relative to the drawing. The limit is 150 pieces per plan.
+* **Save plan** downloads a local JSON file containing dimensions, walls, openings and furniture. The source image and undo history stay out of the file. Use **Open saved plan** on the upload page to resume without sending it to the server. Earlier wall-only plans still open. Save before leaving or refreshing the editor.
 
 ---
 

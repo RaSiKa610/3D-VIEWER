@@ -42,14 +42,16 @@ export default function FloorLightingPanel({ lighting, change, plan, rooms, acti
       </button>
     </div>
     <div className="toggle-row">
-      <button disabled={lights.length >= lightLimit} aria-pressed={placing === "add"}
-        onClick={() => place(placing === "add" ? null : "add")}><Plus/>Add light</button>
+      <button disabled={lights.length >= lightLimit && placing !== "add"} aria-pressed={placing === "add"}
+        onClick={() => place(placing === "add" ? null : "add")}>{placing === "add" ? "Done adding" : <><Plus/>Add light</>}</button>
       <button disabled={!automatic.length} title="Add a light to each room without one" onClick={() => {
         patch({ lights: [...lights, ...automatic], enabled: true })
         choose(lights.length)
       }}>Light rooms</button>
     </div>
-    <p role="status">{placing ? "Tap the floor in 3D to position the light. Esc cancels." :
+    <p role="status">{lights.length >= lightLimit && placing !== "move" ? "Six lights placed. Remove one to add another." :
+      placing === "add" ? "Tap each spot in the top view. Done or Esc returns to 3D." :
+      placing === "move" ? "Tap a new spot in the top view. Esc cancels." :
       current ? "Select a ceiling light in 3D or choose one below." :
       automatic.length ? "Light rooms adds a ceiling light to each detected room, starting with the largest." :
       "Add lights manually. Automatic placement needs closed rooms."}</p>

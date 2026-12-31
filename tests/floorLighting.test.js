@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import * as THREE from "three"
 import { defaultLighting, lightLimit, newLight, placeLight, roomLights, tones } from "../src/components/floorLighting.js"
 import { createPlanLights } from "../src/components/planLights.js"
+import { frameCeiling, placementError, placementPoint } from "../src/components/lightPlacement.js"
 import { editHistory, startHistory, saveFloorPlan, readFloorPlan, samplePlan } from "../src/components/floorEditing.js"
 import { planRooms } from "../src/components/planRooms.js"
 import { roomAt } from "../src/components/planFinishes.js"
@@ -13,6 +14,80 @@ const night = { mode: "night", enabled: true, direction: 225,
   lights: [newLight(0.2, 0.3), { ...newLight(0.8, 0.7), tone: "cool", brightness: 120, on: false }] }
 const spots = scene => scene.children.filter(item => item.isSpotLight)
 const rig = scene => createPlanLights(scene, { width: 500, depth: 350 })
+
+test("the cursor, ceiling fixture and floor target align after resize on wide and tall plans", () => {
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500)
+  for (const plan of [{ width: 500, depth: 350 }, { width: 225, depth: 500 }]) {
+    for (const [width, height] of [[1092, 743], [375, 416], [700, 245]]) {
+      const rect = { width, height, left: 302, top: 78 }
+      frameCeiling(camera, width, height, plan)
+      for (const [x, y] of [[0.14, 0.9], [0.5, 0.5], [0.87, 0.05]]) {
+        for (const level of [0, 60, 120]) {
+          const ndc = new THREE.Vector3(x * plan.width, level, y * plan.depth).project(camera)
+          const px = rect.left + (ndc.x + 1) * width / 2
+          const py = rect.top + (1 - ndc.y) * height / 2
+          const point = placementPoint(px, py, rect, plan)
+          assert.ok(Math.abs(point.x - x) < 1e-9 && Math.abs(point.y - y) < 1e-9)
+        }
+      }
+      assert.equal(placementPoint(rect.left + 1, rect.top + 1, rect, plan), null)
+    }
+  }
+})
+
+test("an occupied spot reports a conflict instead of selecting the other light", () => {
+  const options = { plan: samplePlan, walls: samplePlan.walls, lighting: night, moving: null, ceiling: 65,
+    materials: { enclosed: true, rooms: planRooms(samplePlan.walls, samplePlan).rooms } }
+  assert.match(placementError(null, options), /drawing/)
+  assert.match(placementError({ x: 0.01, y: 0.01 }, options), /room/)
+  assert.match(placementError({ x: 0.11, y: 0.4 }, options), /wall/)
+  assert.match(placementError(night.lights[0], options), /already/)
+  assert.equal(placementError(night.lights[0], { ...options, moving: 0 }), "")
+  assert.equal(placementError({ x: 0.35, y: 0.56 }, options), "")
+})
+
+test("adding, moving and undoing lights reuse shader slots and only invalidate affected shadows", () => {
+  const scene = new THREE.Scene(), lights = rig(scene)
+  lights.update(defaultLighting, 65, null, false, false)
+  assert.equal(spots(scene).length, 0)
+  lights.update(defaultLighting, 65, -1, false, false)
+  const pool = spots(scene)
+  assert.equal(pool.length, lightLimit)
+  assert.ok(pool.every(light => !light.shadow.autoUpdate && !light.intensity))
+  const afterDraw = () => {
+    for (const light of [lights.sun, ...pool]) light.shadow.needsUpdate = false
+  }
+  const checkDirty = indices => {
+    assert.equal(lights.sun.shadow.needsUpdate, false)
+    assert.deepEqual(pool.flatMap((lamp, i) => lamp.shadow.needsUpdate ? [i] : []), indices)
+    assert.deepEqual(spots(scene).map(light => light.id), pool.map(light => light.id))
+    afterDraw()
+  }
+  afterDraw()
+  let settings = defaultLighting
+  for (let index = 0; index < lightLimit; index++) {
+    settings = placeLight(settings, "add", (index + 1) / 8, 0.3)
+    assert.equal(lights.update(settings, 65, index, false, false), true)
+    checkDirty([index])
+  }
+  const moved = placeLight(settings, 1, 0.45, 0.6)
+  lights.update(moved, 65, 1, false, false)
+  checkDirty([1])
+  lights.update(settings, 65, 1, false, false)
+  checkDirty([1])
+  const reduced = { ...settings, lights: settings.lights.slice(0, -1) }
+  lights.update(reduced, 65, 0, false, false)
+  checkDirty([])
+  assert.equal(pool.at(-1).intensity, 0)
+  scene.updateMatrixWorld()
+  const ray = new THREE.Raycaster(new THREE.Vector3(375, 100, 105), new THREE.Vector3(0, -1, 0))
+  assert.equal(lights.pick(ray), undefined)
+  lights.invalidateShadows()
+  assert.ok(lights.sun.shadow.needsUpdate)
+  assert.ok(pool.slice(0, -1).every(light => light.shadow.needsUpdate))
+  lights.dispose()
+  assert.equal(scene.children.length, 0)
+})
 
 test("one ceiling light goes inside each detected room, up to the drawing limit", () => {
   const { rooms } = planRooms(samplePlan.walls, samplePlan)
@@ -92,7 +167,8 @@ test("overhead light position, falloff, shadow updates, selection and cleanup", 
   assert.equal(spots(scene).length, 0)
   assert.equal(lights.sun.intensity, 2.05)
   lights.update(night, height, null, false, false)
-  assert.equal(spots(scene).length, 2)
+  assert.equal(spots(scene).length, lightLimit)
+  assert.equal(spots(scene).filter(light => light.intensity > 0).length, 1)
   lights.dispose()
   assert.equal(scene.children.length, 0)
 })

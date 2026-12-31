@@ -166,7 +166,8 @@ function Editor({ plan, demo, walkDemo }) {
     const next = placeLight(lighting, adding ? "add" : activeLight, x, y)
     if (next === lighting) return
     changeLight(next)
-    chooseLight(adding ? next.lights.length - 1 : activeLight)
+    if (adding) setLightIndex(next.lights.length - 1)
+    else chooseLight(activeLight)
   }
   const measuring = panel === "measure"
   const painting = !walking && panel === "materials"
@@ -291,6 +292,10 @@ function Editor({ plan, demo, walkDemo }) {
 
   useEffect(() => {
     function shortcut(e) {
+      if (lightPlacement && e.key === "Escape") {
+        setLightPlacement(null)
+        return
+      }
       if (walking) {
         if (e.key === "Escape") exitWalk()
         return
@@ -327,7 +332,7 @@ function Editor({ plan, demo, walkDemo }) {
     window.addEventListener("keydown", shortcut)
     return () => window.removeEventListener("keydown", shortcut)
   }, [selected, select, history, preview, activeItem, placing, itemPreview, changeItem, removeItem, measuring, trace, step,
-    walking, exitWalk, activeSlot, removeOpening])
+    walking, exitWalk, activeSlot, removeOpening, lightPlacement])
 
   function download() {
     const link = document.createElement("a")
@@ -354,7 +359,8 @@ function Editor({ plan, demo, walkDemo }) {
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
             walkDemo={walkDemo} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
-            onLightPick={lightingPanel ? pickLight : null}/>
+            onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
+            finishPlacement={() => setLightPlacement(null)}/>
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
         <div className="floor-tabs">
@@ -432,7 +438,8 @@ function Editor({ plan, demo, walkDemo }) {
               setInspecting(false)
               setEditing(true)
             }}><DraftingCompass/>Edit 2D</button>
-            <button aria-pressed={!editing && !inspecting} onClick={() => {
+            <button aria-pressed={!editing && !inspecting && !lightPlacement} onClick={() => {
+              setLightPlacement(null)
               setTrace(null)
               setInspecting(false)
               setDraw(false); setPlacing(null); setItemPreview(null); setPreview(null); setEditing(false)

@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { defaultLighting, tones } from "./floorLighting.js"
+import { defaultLighting, lightLimit, tones } from "./floorLighting.js"
 
 const skies = {
   day: { sky: 0xc3d8e6, background: 0x111111, ambient: 0xfff9f1, ground: 0xe3d6cb, bounce: 1.35,
@@ -13,6 +13,8 @@ const skies = {
 function ceilingFixture(scene, disk, rim) {
   const spot = new THREE.SpotLight(0xffffff, 0, 0, Math.PI * 0.36, 0.78, 2)
   spot.castShadow = true
+  spot.shadow.autoUpdate = false
+  spot.shadow.needsUpdate = true
   spot.shadow.mapSize.set(256, 256)
   spot.shadow.bias = -0.0003
   const housing = new THREE.Mesh(rim, new THREE.MeshStandardMaterial({ color: 0x404448, roughness: 0.45 }))
@@ -21,8 +23,16 @@ function ceilingFixture(scene, disk, rim) {
   body.add(housing, diffuser)
   scene.add(spot, spot.target, body)
   return {
-    spot, body, diffuser,
+    spot, body,
+    park() {
+      body.visible = false
+      spot.intensity = 0
+      spot.position.set(0, -10, 0)
+      spot.target.position.set(0, -11, 0)
+      spot.distance = 1
+    },
     update(light, index, plan, height, enabled, selected) {
+      body.visible = true
       const x = light.x * plan.width, z = light.y * plan.depth
       const tint = tones[light.tone], on = light.on && enabled
       const h = height * 0.92
@@ -59,6 +69,7 @@ export function createPlanLights(scene, plan) {
   const fill = new THREE.DirectionalLight()
   sun.target.position.set(centerX, 0, centerZ)
   sun.castShadow = true
+  sun.shadow.autoUpdate = false
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.bias = -0.00015
   sun.shadow.radius = 2
@@ -83,7 +94,11 @@ export function createPlanLights(scene, plan) {
     sun.position.set(centerX + distance * Math.sin(azimuth), 650 * Math.sin(elevation),
       centerZ + distance * Math.cos(azimuth))
 
-    if (lights.length && !disk) {
+    // Three compiles material programs for each distinct number of lights
+    // and shadow samplers. Allocate a stable pool only for lit plans or the
+    // lighting editor, then reuse its slots for placement and undo.
+    const usePool = !inspecting && (lights.length > 0 || selected != null)
+    if (usePool && !disk) {
       disk = new THREE.CylinderGeometry(0.83, 0.83, 0.35, 20)
       rim = new THREE.CylinderGeometry(1, 1, 0.26, 20)
       halo = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.62, 32),
@@ -91,29 +106,44 @@ export function createPlanLights(scene, plan) {
       halo.rotation.x = -Math.PI / 2
       scene.add(halo)
     }
-    while (lamps.length > lights.length) lamps.pop().dispose()
-    lights.forEach((light, index) => {
+    const sunlightChanged = !previous || previous.mode !== mode || previous.direction !== direction
+    if (sunlightChanged) sun.shadow.needsUpdate = true
+    let dirty = sunlightChanged
+    if (!usePool) while (lamps.length) lamps.pop().dispose()
+    for (let index = 0; usePool && index < lightLimit; index++) {
+      if (!lamps[index]) dirty = true
       const lamp = lamps[index] ??= ceilingFixture(scene, disk, rim)
+      const light = lights[index]
+      if (!light) {
+        lamp.park()
+        continue
+      }
+      const old = previous?.lights[index]
+      if (!old || previous.height !== height || old.x !== light.x || old.y !== light.y) {
+        lamp.spot.shadow.needsUpdate = true
+        dirty = true
+      }
       lamp.update(light, index, plan, height, enabled, selected === index)
-    })
+    }
     if (halo) {
       const current = lamps[selected]
-      halo.visible = !!current && !walking
+      halo.visible = !!current?.body.visible && !walking
       if (current) {
         halo.position.copy(current.body.position)
         halo.scale.copy(current.body.scale)
       }
     }
-    const dirty = !previous || previous.mode !== mode || previous.direction !== direction ||
-      previous.height !== height || previous.lights.length !== lights.length ||
-      lights.some(({ x, y }, i) => x !== previous.lights[i].x || y !== previous.lights[i].y)
     previous = { mode, direction, height, lights }
     return dirty
   }
   return {
     sun, update,
+    invalidateShadows() {
+      sun.shadow.needsUpdate = true
+      for (const lamp of lamps) if (lamp.body.visible) lamp.spot.shadow.needsUpdate = true
+    },
     pick(ray) {
-      const [hit] = ray.intersectObjects(lamps.map(lamp => lamp.body), true)
+      const [hit] = ray.intersectObjects(lamps.filter(lamp => lamp.body.visible).map(lamp => lamp.body), true)
       return hit?.object.parent.userData.index
     },
     dispose() {

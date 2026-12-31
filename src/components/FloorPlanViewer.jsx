@@ -5,6 +5,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import { planGeometry, openingPreview, typicalWallHeight } from "./planGeometry"
 import { defaultLighting } from "./floorLighting"
 import { createPlanLights } from "./planLights"
+import LightPlacement from "./LightPlacementOverlay.jsx"
+import { frameCeiling } from "./lightPlacement"
 import { createOpeningMeshes } from "./openingMeshes"
 import { angleOf, catalog, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
@@ -18,14 +20,15 @@ const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo,
-  lighting = defaultLighting, selectedLight, onLightPick }) {
+  lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
       <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
         onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}
-        lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}/>
+        lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
+        placement={placement} finishPlacement={finishPlacement}/>
       {walking && <Suspense fallback={null}>
         <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}/>
       </Suspense>}
@@ -34,7 +37,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
-  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick }) {
+  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement }) {
   const mountRef = useRef(null)
   const update = useRef(null)
   const illuminate = useRef(null)
@@ -56,6 +59,9 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // ── Camera ────────────────────────────────────────────────────────────────
     const camera = new THREE.PerspectiveCamera(60, width / height, 1, 5000)
+    const topCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1500)
+    frameCeiling(topCamera, width, height, plan)
+    let placing = false
     const planRadius = Math.hypot(plan.width, plan.depth, WALL_HEIGHT) / 2
     let radius = planRadius
     const fitDistance = () => {
@@ -90,7 +96,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     const lights = createPlanLights(scene, plan)
     const { sun } = lights
     let pickLight
-    illuminate.current = (settings, height, selected, walk, inspect, choose) => {
+    illuminate.current = (settings, height, selected, walk, inspect, choose, mode) => {
+      placing = !!mode
       pickLight = choose
       if (lights.update(settings, height, selected, walk, inspect)) renderer.shadowMap.needsUpdate = true
       draw()
@@ -128,7 +135,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
           scene.fog.near = distance + radius
           scene.fog.far = distance + radius * 5
         }
-        renderer.render(scene, camera)
+        renderer.render(scene, placing ? topCamera : camera)
       })
     }
     controls.addEventListener("change", draw)
@@ -197,6 +204,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       select = choose
       pickItem = choosePiece
       pickSurface = finishes.onPick
+      lights.invalidateShadows()
       renderer.shadowMap.needsUpdate = true
       draw()
     }
@@ -211,9 +219,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         y: 1 - (event.clientY - rect.top) / rect.height * 2 }, camera)
       if (pickLight) {
         const index = lights.pick(ray)
-        if (index !== undefined) return pickLight(index)
-        const [hit] = ray.intersectObject(floor, false)
-        if (hit) pickLight(null, hit.point.x / plan.width, hit.point.z / plan.depth)
+        if (index !== undefined) pickLight(index)
         return
       }
       const [hit] = ray.intersectObjects(pickSurface ? [...meshes, floor] : [...meshes, ...pickups], false)
@@ -245,6 +251,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         },
         doors() {
           fixtures.update(world.openings)
+          lights.invalidateShadows()
           renderer.shadowMap.needsUpdate = true
           draw()
         },
@@ -268,6 +275,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       const w = el.clientWidth
       const h = el.clientHeight
       if (!w || !h) return
+      frameCeiling(topCamera, w, h, plan)
       const zoomRatio = camera.position.distanceTo(controls.target) / homeDistance
       camera.aspect = w / h
       if (controls.enabled) homeDistance = fitDistance()
@@ -311,14 +319,16 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking, activeSlot])
 
   useEffect(() => {
-    illuminate.current?.(lighting, ceiling, selectedLight, walking, inspecting, onLightPick)
-  }, [lighting, ceiling, selectedLight, walking, inspecting, onLightPick, imageWidth, imageHeight])
+    illuminate.current?.(lighting, ceiling, selectedLight, walking, inspecting, onLightPick, placement)
+  }, [lighting, ceiling, selectedLight, walking, inspecting, onLightPick, placement, imageWidth, imageHeight])
 
   return (
-    <div
-      ref={mountRef}
-      style={{ width: "100%", height: "100%", background: "#111" }}
-    />
+    <>
+      <div ref={mountRef} style={{ width: "100%", height: "100%", background: "#111" }}/>
+      {placement && <LightPlacement key={placement} mode={placement} selected={selectedLight} lighting={lighting}
+        plan={{ imageWidth, imageHeight }} walls={walls} materials={styles} ceiling={ceiling}
+        onPlace={onLightPick} done={finishPlacement}/>}
+    </>
   )
 }
 

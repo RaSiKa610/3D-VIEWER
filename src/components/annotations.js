@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from "three"
+import { paintBackdrop } from "./lighting.js"
 
 // Store a location on the hit triangle, independent of the camera and model fit.
 // The weights let a pin follow a moving or deforming surface without raycasting
@@ -67,12 +68,14 @@ export function labelRect(x, y, width, height, view, placed) {
   return best
 }
 
-export function screenshotCanvas(model, overlay, measurement) {
-  if (!overlay && !measurement) return model
+export function screenshotCanvas(model, overlay, measurement, lighting) {
+  const backdrop = lighting && lighting.background !== "transparent"
+  if (!overlay && !measurement && !backdrop) return model
   const result = model.ownerDocument.createElement("canvas")
   result.width = model.width
   result.height = model.height
   const context = result.getContext("2d")
+  if (backdrop) paintBackdrop(context, model.width, model.height, lighting)
   context.drawImage(model, 0, 0)
   if (overlay) context.drawImage(overlay, 0, 0, model.width, model.height)
   if (measurement) {

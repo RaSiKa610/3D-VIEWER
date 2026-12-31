@@ -1,4 +1,5 @@
 import { Vector3 } from "three"
+import { backgrounds, environments } from "./lighting.js"
 import { sectionAxes } from "./crossSection.js"
 import { metersPerUnit, surfaceMode } from "./measurements.js"
 import { emptyEdits, slotKey } from "./materials.js"
@@ -76,7 +77,14 @@ function readView(view, measure, stats, format, meshAt) {
   check(vector(position).distanceTo(vector(target)) > 0)
   const { orthoZoom } = view
   check(orthoZoom === undefined || (inRange(orthoZoom, 1e6) && orthoZoom >= 0.01))
-  check(["local", "city", "sunset", "night", "dawn", "warehouse", "studio"].includes(environment))
+  check(environments.includes(environment))
+  const { lighting } = view
+  if (lighting !== undefined) {
+    const { exposure, intensity, angle, tint, shadow, background, top, bottom } = lighting
+    check(inRange(exposure, 250) && exposure >= 10 && inRange(intensity, 300))
+    check(inRange(angle, 360) && inRange(shadow, 100) && backgrounds.includes(background))
+    check([tint, top, bottom].every(color))
+  }
   check(axis === "auto" || sectionAxes.includes(axis))
   if (spread !== null) {
     check(!stats.hasSkin && stats.meshCount > 1 && inRange(spread, 100) && section === null && measure === null)
@@ -101,7 +109,7 @@ function readView(view, measure, stats, format, meshAt) {
     }
   }
   return { position, target, orthoZoom, time, playing, locked, wireframe, environment, spread, axis, section,
-    showLabels, units, snap, measure }
+    lighting, showLabels, units, snap, measure }
 }
 
 function readMaterials(materials, meshAt) {

@@ -303,6 +303,27 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .tool-group button[aria-pressed=true] { color: #ff9763; background: #ff753417; border-color: #ad603c; }
 .light-select { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
 .light-select select { width: 60%; }
+.scene-tool { scroll-margin-block: 14px; }
+.scene-tool>button svg:last-child { margin-left: auto; width: 15px; }
+.scene-tool>button[aria-expanded=true] { color: #ff9763; border-color: #ad603c; }
+.scene-tool>button[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.scene-settings { display: grid; gap: 9px; border: 1px solid var(--line); background: #161719;
+  padding: 10px; border-radius: 10px; grid-template-columns: minmax(0, 1fr); }
+.scene-settings select { min-width: 0; font-size: 12px; padding: 7px; min-height: 34px; }
+.scene-settings .spread-control { padding-top: 0; }
+.scene-settings .spread-control input { height: 20px; }
+.scene-color { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.scene-color span { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
+.scene-color input { cursor: pointer; border: 1px solid #55565a; border-radius: 7px;
+  padding: 2px; width: 42px; height: 32px; background: transparent; }
+.scene-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.scene-color input::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.scene-palette { display: flex; justify-content: space-between; }
+.scene-palette button,.scene-palette button[aria-pressed=true] { background: var(--swatch) content-box;
+  border: 1px solid transparent; border-radius: 50%; padding: 3px; width: 30px; min-height: 30px; }
+.scene-palette button[aria-pressed=true] { border-color: var(--orange); }
+.scene-settings .scene-reset { justify-content: center; padding: 6px; font-size: 12px; gap: 6px; }
+.scene-reset svg { width: 15px; }
 .actions { margin-top: auto; }
 .compare-start svg,.ar-start svg,.compare-toolbar h2 svg { color: var(--orange); }
 .comparing .sidebar { display: none; }
@@ -335,6 +356,9 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 .compare-stats div { display: flex; gap: 2px 15px; justify-content: center; flex-wrap: wrap; }
 .compare-stats b { color: white; padding-left: 2px; }
 .compare-stats em { font-style: normal; color: #9bd4ff; }
+.canvas-area:not([data-background=studio]) :is(.compare-title,.compare-stats) { background: #151618ef; }
+.canvas-area:not([data-background=studio]) .compare-split :is(.compare-empty,.upload-area) {
+  background: #151618f5; border-radius: 12px; max-width: 95%; }
 .compare-help { background: var(--panel); color: #b7bac1; text-align: center; font-size: 12px;
   padding: 10px; border-top: 1px solid var(--line); }
 .compare-empty,.compare-split .upload-area { grid-area: 2 / 1 / 3; align-self: center; justify-self: center;
@@ -378,6 +402,10 @@ h2 { font-weight: 550; letter-spacing: -.025em; }
 }
 .canvas-area,.floor-scene { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
 .canvas-area { background: radial-gradient(ellipse at center,#303134, #131416 82%); }
+.canvas-area:not([data-background=studio])::before { content: none; }
+.canvas-area[data-background=transparent] {
+  background: repeating-conic-gradient(#38393c 0 25%, #2a2b2f 0 50%) center / 24px 24px;
+}
 .view-presets { position: absolute; top: 18px; right: 18px; z-index: 3; font-size: 13px; }
 .view-toggle { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px;
   font-weight: 700; border: 1px solid #ffffff29; border-radius: 9px; background: #191a1df5; }

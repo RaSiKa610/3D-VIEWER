@@ -33,6 +33,10 @@ import { headphones, disposeHeadphones, headphoneOffset } from "./headphones"
 import { planExplosion } from "./explodedView"
 import { attachSection, sectionAxes, startSection, updateSection } from "./crossSection"
 import StudioLight from "./StudioLight"
+import SceneLights from "./SceneLights"
+import LightingEditor from "./LightingEditor"
+import DisplaySlider from "./DisplaySlider"
+import { defaultLighting, backdropStyle } from "./lighting"
 import { Component, createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo } from "react"
 import { disposeUpload, viewerModel, setWireframe as applyWireframe } from "./modelUpload"
 import { loadHint } from "./modelFormats"
@@ -74,7 +78,7 @@ class LoadBoundary extends Component {
 }
 
 function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, spread, axis,
-  sampleOffset, section, parts, edits, pins, overlay, parser }) {
+  sampleOffset, section, parts, edits, pins, overlay, parser, lighting, shadows }) {
   const model = useMemo(() => viewerModel(object, parser), [object, parser])
   const { position, scale, stats } = model
   useEffect(() => { onModel(model) }, [onModel, model])
@@ -144,23 +148,26 @@ function FittedModel({ object, wireframe, onModel, onSelect, selected, onPick, s
   }, [object, wireframe, selected, plane, invalidate, targets, values])
 
   return (
-    <group ref={frame}>
-      {pins.length > 0 && <AnnotationLayer labels={pins} overlay={overlay} plane={plane}/>}
-      <group position={position} scale={scale}>
-        <primitive object={object} onClick={!onSelect ? undefined : event => {
-          if (!isMeshClick(event)) return
-          event.stopPropagation()
-          if (onPick) {
-            onPick(event, plane)
-            return
-          }
-          const mesh = event.object
-          if (!model.slots.has(mesh)) return
-          onSelect(current => current?.mesh === mesh ? null :
-            selectPart(model, mesh, event.face?.materialIndex, !!current?.editing))
-        }} />
+    <>
+      <SceneLights model={model} lighting={lighting} shadows={shadows}/>
+      <group ref={frame}>
+        {pins.length > 0 && <AnnotationLayer labels={pins} overlay={overlay} plane={plane}/>}
+        <group position={position} scale={scale}>
+          <primitive object={object} onClick={!onSelect ? undefined : event => {
+            if (!isMeshClick(event)) return
+            event.stopPropagation()
+            if (onPick) {
+              onPick(event, plane)
+              return
+            }
+            const mesh = event.object
+            if (!model.slots.has(mesh)) return
+            onSelect(current => current?.mesh === mesh ? null :
+              selectPart(model, mesh, event.face?.materialIndex, !!current?.editing))
+          }} />
+        </group>
       </group>
-    </group>
+    </>
   )
 }
 
@@ -262,7 +269,7 @@ function Model({ upload, animation, ...props }) {
 const originalParts = { hidden: [], isolated: null }
 const originalMaterials = emptyEdits()
 
-function ReferenceModel({ comparison, update }) {
+function ReferenceModel({ comparison, update, lighting, shadows }) {
   const { upload, wireframe } = comparison
   const ready = useCallback(({ stats }) => {
     update(current => current?.upload === upload ? { ...current, stats } : current)
@@ -274,7 +281,7 @@ function ReferenceModel({ comparison, update }) {
         ? { ...current, error: "Could not load model B. " + loadHint(upload.format) } : current)
     }}>
       <Suspense fallback={null}>
-        <Model upload={upload} onModel={ready} wireframe={wireframe}
+        <Model upload={upload} onModel={ready} wireframe={wireframe} lighting={lighting} shadows={shadows}
           parts={originalParts} spread={null} edits={originalMaterials} pins={[]}/>
       </Suspense>
     </LoadBoundary>
@@ -282,16 +289,6 @@ function ReferenceModel({ comparison, update }) {
 }
 
 /* ---------------- VIEWER ---------------- */
-
-function DisplaySlider({ label, value, onChange }) {
-  return (
-    <label className="spread-control">
-      <span>{label} <b aria-hidden="true">{value}%</b></span>
-      <input type="range" min="0" max="100" value={value} aria-valuetext={value + "%"}
-        onChange={event => onChange(event.target.valueAsNumber)}/>
-    </label>
-  )
-}
 
 function Viewer({ upload, onReset }) {
   const [model, setModel] = useState(null)
@@ -305,6 +302,7 @@ function Viewer({ upload, onReset }) {
   const [isPlaying, setIsPlaying] = useState(true)
   const [autoRotate, setAutoRotate] = useState(false)
   const [environment, setEnvironment] = useState("local")
+  const [lighting, setLighting] = useState(defaultLighting)
   const [selected, setSelected] = useState(null)
   const [history, setHistory] = useState(createHistory)
   const { edits, parts, labels } = history.current
@@ -329,6 +327,7 @@ function Viewer({ upload, onReset }) {
     return labels
   }, [showLabels, measure, labels, draft])
   const pauseAnimation = !!measure || expanded || !!section || annotating || !!comparison || inAR
+  const shadows = lighting.shadow > 0 && lighting.intensity > 0 && !section && !expanded && !inAR && !cloud
   const [snap, setSnap] = useState(false)
   const [units, setUnits] = useState(() => {
     const source = upload.format === "glb" ? "m" : ""
@@ -389,7 +388,7 @@ function Viewer({ upload, onReset }) {
     const link = document.createElement("a")
     link.download = "screenshot.png"
     const reading = surface?.ready ? { label: surface.name + " · " + surface.label, scope: surface.scope } : null
-    link.href = screenshotCanvas(canvas, overlay.current?.querySelector("canvas"), reading).toDataURL("image/png")
+    link.href = screenshotCanvas(canvas, overlay.current?.querySelector("canvas"), reading, lighting).toDataURL("image/png")
     link.click()
   }
 
@@ -493,7 +492,7 @@ function Viewer({ upload, onReset }) {
     return {
       ...cameraSnapshot(controls),
       time: actionRef.current?.time ?? null, playing: isPlaying && !annotating,
-      locked, wireframe, environment, spread, axis, section, parts, edits, labels, showLabels,
+      locked, wireframe, environment, lighting, spread, axis, section, parts, edits, labels, showLabels,
       measure: surface ? { ...measure, mesh: surface.mesh } : measure, units, snap,
     }
   }
@@ -512,6 +511,7 @@ function Viewer({ upload, onReset }) {
     setAnnotating(false)
     setWireframe(project.wireframe)
     setEnvironment(project.environment)
+    setLighting(project.lighting ?? defaultLighting)
     setSpread(project.spread)
     setAxis(project.axis)
     setSection(project.section)
@@ -524,7 +524,7 @@ function Viewer({ upload, onReset }) {
   }
 
   const modelProps = {
-    onModel: setModel, spread, axis, section, parts, edits, overlay,
+    onModel: setModel, spread, axis, section, parts, edits, overlay, lighting, shadows,
     wireframe: comparison?.wireframe ?? wireframe,
     selected: comparison ? null : measuredPart || selected, onSelect: comparison ? null : setSelected,
     pins: comparison ? [] : pins, onPick: measure ? handleMeasure : annotating ? placeLabel : null,
@@ -577,6 +577,8 @@ function Viewer({ upload, onReset }) {
         )}
         <div className="tool-group">
           <h2>Display</h2>
+          <LightingEditor lighting={lighting} setLighting={setLighting} environment={environment}
+            setEnvironment={setEnvironment} cloud={cloud} paused={!!section || expanded}/>
           <button className="compare-start" disabled={!stats || !!draft || !!fullyClipped} onClick={compare}>
             <Columns2/>Compare models
           </button>
@@ -637,15 +639,6 @@ function Viewer({ upload, onReset }) {
               )}
             </div>
           )}
-          {!cloud && <label className="light-select">
-            Lighting
-            <select value={environment} onChange={e => setEnvironment(e.target.value)}>
-              <option value="local">Softbox</option>
-              {["city", "sunset", "night", "dawn", "warehouse", "studio"].map(name => (
-                <option key={name} value={name}>{name[0].toUpperCase() + name.slice(1)}</option>
-              ))}
-            </select>
-          </label>}
         </div>
         <div className="tool-group">
           <h2>Camera</h2>
@@ -684,7 +677,8 @@ function Viewer({ upload, onReset }) {
         </div>
       </aside>
 
-      <div className={!comparison && (measure || (annotating && !draft)) ? "canvas-area measuring" : "canvas-area"}>
+      <div className={!comparison && (measure || (annotating && !draft)) ? "canvas-area measuring" : "canvas-area"}
+        data-background={lighting.background} style={backdropStyle(lighting)}>
         {stats && !comparison && (
           <ViewPresets locked={locked} getView={() => currentView(controlsRef.current)} onChoose={chooseView}/>
         )}
@@ -740,12 +734,11 @@ function Viewer({ upload, onReset }) {
           }}
           dpr={upload.geometry ? 1 : undefined}
           frameloop={inAR || comparison || (upload.geometry && !autoRotate) ? "demand" : "always"}
-          gl={{ preserveDrawingBuffer: true }}
+          gl={{ preserveDrawingBuffer: true, toneMappingExposure: lighting.exposure / 100 }}
+          shadows={shadows ? "percentage" : false}
           ref={canvasRef}
         >
-          <ambientLight intensity={0.5} />
-          <directionalLight position={[5, 5, 5]} intensity={2} />
-          <LoadBoundary key={environment} fallback={null}>
+          <LoadBoundary key={environment} fallback={environment === "local" ? null : <StudioLight/>}>
             <Suspense fallback={null}>
               {environment === "local" ? <StudioLight/> : <Environment preset={environment} />}
             </Suspense>
@@ -768,7 +761,8 @@ function Viewer({ upload, onReset }) {
 
           {comparison && (
             <ComparisonScene comparison={comparison} radius={stats.radius}>
-              <ReferenceModel key={comparison.revision} comparison={comparison} update={setComparison}/>
+              <ReferenceModel key={comparison.revision} comparison={comparison} update={setComparison}
+                lighting={lighting} shadows={shadows}/>
             </ComparisonScene>
           )}
           {!comparison && measure && !surface && (

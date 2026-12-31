@@ -7,6 +7,7 @@ import { createUpload, measureModel } from "../src/components/modelUpload.js"
 import { bindMaterials, editSlot, emptyEdits } from "../src/components/materials.js"
 import { measurementLabel } from "../src/components/measurements.js"
 import { headphones } from "../src/components/headphones.js"
+import { defaultLighting } from "../src/components/lighting.js"
 
 const sample = { name: "Studio headphones", sample: "#ff681c" }
 const defaults = () => ({
@@ -52,6 +53,21 @@ test("a compact project restores materials, visibility, camera and pins on fresh
 })
 
 const obj = "o Panel\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl Red\nf 1 2 3\nusemtl Blue\nf 3 4 1"
+test("projects restore custom lights and backgrounds and accept earlier files", async () => {
+  const model = measureModel(headphones(sample.sample))
+  const legacy = await saveProject(sample, model, defaults())
+  assert.equal((await loadProject(legacy, sample, model)).lighting, undefined)
+  const lighting = { ...defaultLighting, background: "gradient", tint: "#ffddee", angle: 275,
+    shadow: 30, intensity: 175, exposure: 60 }
+  const file = await saveProject(sample, model, { ...defaults(), lighting })
+  assert.deepEqual((await loadProject(file, sample, model)).lighting, lighting)
+  for (const patch of [{ angle: -1 }, { exposure: 0 }, { intensity: 301 }, { shadow: "42" },
+    { background: "image" }, { tint: "#fff" }, { top: "url(example)" }, { bottom: null }]) {
+    const invalid = await saveProject(sample, model, { ...defaults(), lighting: { ...lighting, ...patch } })
+    await assert.rejects(loadProject(invalid, sample, model), /incompatible/)
+  }
+})
+
 test("orthographic camera zoom survives project save, restore and re-export", async () => {
   const model = measureModel(headphones(sample.sample))
   const file = await saveProject(sample, model, { ...defaults(), orthoZoom: 2.75 })

@@ -29,11 +29,5 @@ export default function ComparisonScene({ comparison, radius, children }) {
     pairRef.current.draw(gl, scene, stats ? second : null)
   }, 1)
 
-  return children ? createPortal(
-    <>
-      <ambientLight intensity={0.5}/>
-      <directionalLight position={[5, 5, 5]} intensity={2}/>
-      {children}
-    </>, second
-  ) : null
+  return children ? createPortal(children, second) : null
 }

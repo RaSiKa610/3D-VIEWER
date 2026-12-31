@@ -1,5 +1,5 @@
 import { useRef } from "react"
-import { Copy, Plus, RotateCcw, RotateCw, Trash2, X } from "lucide-react"
+import { Copy, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
 import { catalog, itemLimit, itemScale, newItem } from "./furniture"
 import DisplaySlider from "./DisplaySlider"
 
@@ -13,7 +13,9 @@ export function Footprint({ item, selected, preview }) {
       <rect x={-width / 2} y={-depth / 2} width={width} height={depth} fill="transparent"/>
       {parts.map((p, index) => (
         <rect key={index} x={p.x - p.width / 2} y={p.z - p.depth / 2} width={p.width} height={p.depth}
-          rx={Math.min(5, p.width / 5, p.depth / 5)} fill={p.color ?? item.color} stroke="#211f22" strokeWidth="1.6"/>
+          rx={p.shape === "oval" ? p.width * 0.44 : Math.min(6, p.width / 5, p.depth / 5)}
+          ry={p.shape === "oval" ? p.depth * 0.44 : undefined}
+          fill={p.color ?? item.color} stroke="#211f22" strokeWidth={Math.min(1.4, p.depth / 4)}/>
       ))}
       {(selected || preview) && <rect x={-width / 2 - 5} y={-depth / 2 - 5} width={width + 10} height={depth + 10}
         rx="6" fill="none" stroke={preview ? "#ffffff" : "#ff853d"} strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
@@ -31,7 +33,7 @@ export function FurnitureSymbol({ item, plan, index, selected, preview }) {
   )
 }
 
-export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing }) {
+export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing, inspect, inspecting }) {
   const drag = useRef(null)
   const item = items[active]
   const full = items.length >= itemLimit
@@ -49,6 +51,9 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         {items.map((entry, i) => <option key={i} value={i}>{i + 1} · {catalog[entry.kind].label}</option>)}
       </select>}
       {item ? <>
+        <button className="inspect-piece" onClick={inspect} aria-pressed={inspecting}>
+          <Scan/>{inspecting ? "Return to layout" : "Inspect in 3D"}
+        </button>
         <div onPointerDown={() => { drag.current = Symbol() }} onPointerUp={() => { drag.current = null }}
           onPointerCancel={() => { drag.current = null }}>
           <DisplaySlider label="Size" min={25} max={200} value={item.scale} onChange={scale => update({ scale })}/>

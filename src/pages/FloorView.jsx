@@ -67,6 +67,7 @@ function Editor({ plan, demo }) {
   const [history, dispatch] = useReducer(editHistory, plan, initial => startHistory(initial.walls, initial.furniture ?? empty))
   const [furnish, setFurnish] = useState(originalItems.length > 0)
   const [activeItem, setActiveItem] = useState(null)
+  const [inspecting, setInspecting] = useState(false)
   const [placing, setPlacing] = useState(null)
   const [itemPreview, setItemPreview] = useState(null)
   const items = itemPreview ? history.furniture.map((item, i) => i === activeItem ? itemPreview : item) : history.furniture
@@ -74,6 +75,7 @@ function Editor({ plan, demo }) {
   const walls = preview ?? history.walls
 
   const select = useCallback(index => {
+    setInspecting(false)
     setPlacing(null)
     setActiveItem(null)
     if (index !== null) setFurnish(false)
@@ -82,6 +84,7 @@ function Editor({ plan, demo }) {
   }, [])
 
   const selectItem = useCallback(index => {
+    if (index === null) setInspecting(false)
     setFurnish(true)
     setSelected(null)
     setDraw(false)
@@ -164,7 +167,8 @@ function Editor({ plan, demo }) {
         <div className="sidebar-header"><DraftingCompass/><h1>Floor plan</h1><span>{walls.length} walls</span></div>
         <div className="floor-scene">
           <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
-            selected={selected} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}/>
+            selected={selected} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
+            inspecting={inspecting}/>
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
         <div className="floor-tabs">
@@ -176,6 +180,7 @@ function Editor({ plan, demo }) {
           <img src={`data:image/png;base64,${plan.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
         {furnish ? <FurniturePanel items={items} active={activeItem} select={selectItem} placing={placing}
+          inspecting={inspecting} inspect={() => { setEditing(false); setInspecting(!inspecting) }}
           onPlace={beginPlacement} change={changeItem} remove={removeItem} editing={editing}/>
           : <WallSettings plan={plan} walls={walls} selected={selected} select={select} remove={remove}
             change={(wall, gesture) => commit(walls.map((item, i) => i === selected ? wall : item), selected, gesture)}/>}
@@ -197,8 +202,9 @@ function Editor({ plan, demo }) {
       <section className="plan-stage" aria-label="Floor plan workspace">
         <div className="plan-bar">
           <div className="plan-switch">
-            <button aria-pressed={editing} onClick={() => setEditing(true)}><DraftingCompass/>Edit 2D</button>
-            <button aria-pressed={!editing} onClick={() => {
+            <button aria-pressed={editing} onClick={() => { setInspecting(false); setEditing(true) }}><DraftingCompass/>Edit 2D</button>
+            <button aria-pressed={!editing && !inspecting} onClick={() => {
+              setInspecting(false)
               setDraw(false); setPlacing(null); setItemPreview(null); setPreview(null); setEditing(false)
             }}><Box/>3D view</button>
           </div>
@@ -207,6 +213,9 @@ function Editor({ plan, demo }) {
             <button disabled={!history.future.length} aria-label="Redo" title="Redo" onClick={() => step("redo")}><Redo2/></button>
           </div>
         </div>
+        {inspecting && <button className="exit-inspection" onClick={() => setInspecting(false)}>
+          <Box/>Back to plan
+        </button>}
         {editing && <>
           <div className="plan-tools">
             <button aria-pressed={!draw && !placing} onClick={() => { setDraw(false); setPlacing(null) }}><MousePointer2/>Select</button>

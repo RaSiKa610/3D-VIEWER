@@ -1,0 +1,177 @@
+import * as THREE from "three"
+
+// Each row describes a rounded horizontal cross section, from the bottom up.
+// The heights, breadths and offsets are fractions of a part's bounding box.
+function profile(radius, rows) {
+  const positions = [], uv = [], indices = []
+  const segments = radius > 0.3 ? 5 : 3
+  const stride = 4 * (segments + 1)
+  for (const [y, width, depth, offset = 0] of rows) {
+    for (let corner = 0; corner < 4; corner++) {
+      const cx = (corner === 0 || corner === 3 ? 1 : -1) * (0.5 - radius)
+      const cz = (corner < 2 ? 1 : -1) * (0.5 - radius)
+      for (let i = 0; i <= segments; i++) {
+        const angle = (corner + i / segments) * Math.PI / 2
+        const x = (cx + radius * Math.cos(angle)) * width
+        const z = (cz + radius * Math.sin(angle)) * depth + offset
+        positions.push(x, y, z)
+        uv.push(x + z * 0.18, z + y * 0.6)
+      }
+    }
+  }
+  const top = (rows.length - 1) * stride
+  const center = positions.length / 3
+  for (const row of [rows[0], rows.at(-1)]) {
+    positions.push(0, row[0], row[3] ?? 0)
+    uv.push((row[3] ?? 0) * 0.18, (row[3] ?? 0) + row[0] * 0.6)
+  }
+  for (let i = 0; i < stride; i++) {
+    const next = (i + 1) % stride
+    indices.push(center, i, next, center + 1, top + next, top + i)
+    for (let row = 0; row < top; row += stride) {
+      const a = row + i, b = row + next
+      indices.push(a, a + stride, b, b, a + stride, b + stride)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+const bevel = [[-0.5, 0.98, 0.97], [-0.4, 1, 1], [0.4, 1, 1], [0.5, 0.98, 0.97]]
+const shapes = {
+  leg: () => new THREE.CylinderGeometry(0.5, 0.31, 1, 10),
+  wood: () => profile(0.07, bevel),
+  oval: () => profile(0.44, bevel),
+  metal: () => profile(0.1, bevel),
+  pad: () => profile(0.12, [
+    [-0.5, 0.88, 0.88], [-0.43, 0.97, 0.97], [-0.34, 1, 1],
+    [0.32, 1, 1], [0.43, 0.97, 0.97], [0.5, 0.88, 0.88],
+  ]),
+  cushion: () => profile(0.18, [
+    [-0.5, 0.78, 0.78], [-0.34, 0.96, 0.96], [-0.05, 1, 1],
+    [0.23, 0.98, 0.98], [0.43, 0.83, 0.83], [0.5, 0.48, 0.48],
+  ]),
+  back: () => profile(0.24, [
+    [-0.5, 0.78, 0.52, 0.12], [-0.36, 0.98, 0.8, 0.1], [0.05, 1, 0.88],
+    [0.38, 0.95, 0.76, -0.12], [0.5, 0.76, 0.44, -0.15],
+  ]),
+  bow: () => {
+    const shape = new THREE.BoxGeometry(1, 1, 1, 10, 1, 1)
+    const p = shape.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      p.setZ(i, p.getZ(i) * 0.5 + 2 * p.getX(i) ** 2 - 0.25)
+    }
+    shape.computeVertexNormals()
+    return shape
+  },
+}
+
+// Small, repeatable surface finishes. Mipmaps filter them in the overhead view.
+function texture(size, sample) {
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const light = sample(x, y)
+      const i = 4 * (y * size + x)
+      data[i] = data[i + 1] = data[i + 2] = light
+      data[i + 3] = 255
+    }
+  }
+  const map = new THREE.DataTexture(data, size, size)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
+function woodGrain(x, y) {
+  const u = Math.PI * x / 64, v = Math.PI * y / 64
+  const grain = v * 14 + 1.5 * Math.sin(u + 2 * Math.sin(v)) + 0.45 * Math.sin(3 * u + v)
+  return 233 + 10 * Math.sin(grain) + 7 * Math.sin(grain * 3) + 5 * Math.sin(57 * v + u)
+}
+
+function weave(x, y) {
+  return 218 + ((13 * x + 7 * y + 5 * x * y) % 23) + 14 * ((x + y) % 2)
+}
+
+// One instanced mesh per profile, shared across every piece in the layout.
+export function createFurnitureMeshes(scene) {
+  const batches = new Map()
+  const fabric = new THREE.MeshStandardMaterial({ roughness: 0.96 })
+  const metal = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.24 })
+  const wood = new THREE.MeshStandardMaterial({ roughness: 0.58 })
+  const transform = new THREE.Object3D()
+  const color = new THREE.Color()
+  function allocate(shape, count, old) {
+    const geometry = old?.geometry ?? shapes[shape]()
+    if (old) {
+      scene.remove(old)
+      old.dispose()
+    }
+    const timber = ["wood", "leg", "oval"].includes(shape)
+    const material = timber ? wood : shape === "metal" ? metal : fabric
+    if (timber && !wood.map) wood.map = texture(128, woodGrain)
+    if (material === fabric && !fabric.map) {
+      fabric.map = texture(64, weave)
+      fabric.map.repeat.set(2, 2)
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(8, count * 2))
+    mesh.castShadow = mesh.receiveShadow = true
+    scene.add(mesh)
+    batches.set(shape, mesh)
+    return mesh
+  }
+
+  return {
+    update(parts, active) {
+      const groups = new Map()
+      for (const part of parts) {
+        if (!groups.has(part.shape)) groups.set(part.shape, [])
+        groups.get(part.shape).push(part)
+      }
+      for (const [shape, mesh] of batches) mesh.visible = groups.has(shape)
+      const visible = []
+      for (const [shape, group] of groups) {
+        let mesh = batches.get(shape)
+        if (!mesh || group.length > mesh.instanceMatrix.count) mesh = allocate(shape, group.length, mesh)
+        mesh.count = group.length
+        mesh.userData.indices = group.map(p => p.itemIndex)
+        group.forEach((p, i) => {
+          transform.position.set(p.x, p.y, p.z)
+          transform.rotation.y = p.angle
+          transform.scale.set(p.length, p.height, p.thickness)
+          transform.updateMatrix()
+          mesh.setMatrixAt(i, transform.matrix)
+          color.set(p.color).multiplyScalar(p.shade)
+          if (p.itemIndex === active) color.lerp(highlight, 0.19)
+          mesh.setColorAt(i, color)
+        })
+        mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+        mesh.boundingSphere = null
+        visible.push(mesh)
+      }
+      return visible
+    },
+    dispose() {
+      for (const mesh of batches.values()) {
+        scene.remove(mesh)
+        mesh.dispose()
+        mesh.geometry.dispose()
+      }
+      batches.clear()
+      wood.map?.dispose()
+      fabric.map?.dispose()
+      wood.dispose()
+      metal.dispose()
+      fabric.dispose()
+    },
+  }
+}
+
+const highlight = new THREE.Color(0x52cfec)

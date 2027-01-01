@@ -6,8 +6,8 @@ import { defaultYard } from "./landscape.js"
 export const floorLimit = 6
 
 export function floorData({ walls = [], furniture = [], outlines = [], surfaces = plainPlan,
-  lighting = defaultLighting, stair = null } = {}) {
-  return { walls, furniture, outlines, surfaces, lighting, stair }
+  lighting = defaultLighting, stair = null, roomNames = [] } = {}) {
+  return { walls, furniture, outlines, surfaces, lighting, stair, roomNames }
 }
 
 // Keep files and their alignment in undo history, outside floorData's JSON whitelist.
@@ -50,7 +50,7 @@ export function editBuilding(state, action) {
         (index !== active && index !== levels.length)) return state
     const floor = levels[index] ?? editorFloor()
     levels = levels.slice()
-    levels[index] = { ...floor, walls: fit.walls, blueprint: fit.blueprint, outlines: [],
+    levels[index] = { ...floor, walls: fit.walls, blueprint: fit.blueprint, outlines: [], roomNames: [],
       surfaces: { ...floor.surfaces, rooms: [] } }
     active = index
   } else if (type === "blank" || type === "duplicate") {

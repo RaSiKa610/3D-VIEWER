@@ -20,7 +20,7 @@ function Swatch({ kind, color }) {
   </span>
 }
 
-export default function SurfacePanel({ walls, materials, scale, setTarget, change, editing }) {
+export default function SurfacePanel({ walls, materials, scale, setTarget, change, editing, labels }) {
   const gesture = useRef(null)
   const { surfaces, rooms, byRoom, target } = materials
   const current = finishFor(target, walls, surfaces, byRoom)
@@ -36,7 +36,7 @@ export default function SurfacePanel({ walls, materials, scale, setTarget, chang
       <option value="walls">Wall default</option>
       {rooms.length > 0 && <optgroup label="Room floors">
         {rooms.map((room, i) => <option key={i} value={"room:" + i} disabled={!room.label}>
-          Room {i + 1}{scale ? " · " + dimension(room.area, scale, 2) : ""}{byRoom.has(i) ? " · Custom" : ""}
+          {labels[i].name}{scale ? " · " + dimension(room.area, scale, 2) : ""}{byRoom.has(i) ? " · Custom" : ""}
         </option>)}
       </optgroup>}
       <optgroup label="Individual walls">

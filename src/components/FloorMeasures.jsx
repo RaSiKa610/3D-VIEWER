@@ -39,7 +39,7 @@ function ReferenceLength({ pixels, unit, scale, apply }) {
   </form>
 }
 
-export function MeasurePanel({ walls, plan, selected, select, scale, apply, result, demo, traced, removeArea }) {
+export function MeasurePanel({ walls, plan, selected, select, scale, apply, result, demo, traced, removeArea, labels }) {
   const [initialUnit, setInitialUnit] = useState("m")
   const unit = scale?.unit ?? initialUnit
   const wall = walls[selected]
@@ -64,7 +64,7 @@ export function MeasurePanel({ walls, plan, selected, select, scale, apply, resu
       <div className="room-total"><h2>Enclosed area</h2>
         <strong>{result?.rooms.length ? dimension(result.total, scale, 2) : "—"}</strong></div>
       {result?.rooms.length > 0 && <ol className="room-list">
-        {result.rooms.map((room, i) => <li key={i}><span>Room {i + 1}</span>
+        {result.rooms.map((room, i) => <li key={i}><span>{labels[i].name}</span>
           <b>{dimension(room.area, scale, 2)}</b></li>)}
       </ol>}
       {!result ? <p role="status">Too many crossings for room detection. Wall measurements still work.</p>

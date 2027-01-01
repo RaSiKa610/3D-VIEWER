@@ -8,6 +8,7 @@ import { floorData, floorLimit, startBuilding } from "./building.js"
 import { readStair } from "./stairs.js"
 import { defaultRoof, readRoof } from "./roofSettings.js"
 import { defaultYard, readYard } from "./landscape.js"
+import { readRoomNames } from "./roomLabels.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -89,7 +90,8 @@ export function startHistory(walls, furniture = [], calibration = null, outlines
 export { editBuilding as editHistory } from "./building.js"
 
 export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.calibration ?? null,
-  outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan, lighting = plan.lighting ?? defaultLighting) {
+  outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan, lighting = plan.lighting ?? defaultLighting,
+  roomNames = plan.roomNames ?? []) {
   const { imageWidth, imageHeight } = plan
   const multiple = walls.some(w => w.openings !== undefined)
   const lit = lighting !== defaultLighting
@@ -102,6 +104,7 @@ export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.ca
     data.surfaces = surfaces
   }
   if (lit) data.lighting = lighting
+  if (roomNames.length) data.roomNames = roomNames
   if (outlines.length) data.outlines = outlines
   if (precise || furniture.length) data.furniture = furniture
   return new Blob([JSON.stringify(data)], { type: "application/json" })
@@ -111,7 +114,7 @@ export function saveBuilding(plan, state) {
   const { active, levels, calibration, walls, furniture, outlines, surfaces, lighting } = state
   const yard = state.yard && state.yard !== defaultYard ? state.yard : undefined
   const roof = !yard && state.roof === defaultRoof ? undefined : state.roof
-  if (levels.length === 1 && !roof) return saveFloorPlan(plan, walls, furniture, calibration, outlines, surfaces, lighting)
+  if (levels.length === 1 && !roof) return saveFloorPlan(plan, walls, furniture, calibration, outlines, surfaces, lighting, state.roomNames)
   const { imageWidth, imageHeight } = plan
   const data = { type: "bluaxoon-floor", version: yard ? 9 : roof ? 8 : 7, imageWidth, imageHeight, calibration, active, roof, yard,
     levels: levels.map(floorData) }
@@ -155,6 +158,7 @@ function readLevel(data) {
       ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
   if (version >= 4) plan.surfaces = readSurfaces(surfaces)
   if (version >= 6) plan.lighting = readLighting(lighting)
+  if (data.roomNames !== undefined) plan.roomNames = readRoomNames(data.roomNames)
   if (version >= 3 && calibration !== null) {
     if (!validCalibration(calibration)) throw new Error()
     plan.calibration = { metersPerPixel: calibration.metersPerPixel, unit: calibration.unit }

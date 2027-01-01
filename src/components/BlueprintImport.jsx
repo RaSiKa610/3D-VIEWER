@@ -25,7 +25,7 @@ export default function BlueprintImport({ plan, levels, index, close, apply }) {
   const reference = levels[refIndex]?.walls ?? []
   const fit = scan && fitBlueprint(plan, scan, reference, settings)
   const target = levels[index]
-  const replacing = target && (target.walls.length > 0 || target.outlines.length > 0 || target.surfaces.rooms.length > 0)
+  const replacing = target && (target.walls.length > 0 || target.outlines.length > 0 || target.surfaces.rooms.length > 0 || target.roomNames.length > 0)
   const patch = change => setSettings({ ...settings, ...change })
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export default function BlueprintImport({ plan, levels, index, close, apply }) {
       {fit.outside ? <p role="alert">Walls must fit inside the building canvas. Reduce the scale or adjust the position.</p>
         : <p>{fit.match ? "Fitted to the reference walls." : "Fitted to the drawing area."} Check the alignment and scale before applying.</p>}
     </>}
-    {replacing && <p className="blueprint-warning">Replacing Floor {index + 1} clears its walls, openings, room finishes and traced areas. Furniture, lights and stairs stay in place.</p>}
+    {replacing && <p className="blueprint-warning">Replacing Floor {index + 1} clears its walls, openings, room names, room finishes and traced areas. Furniture, lights and stairs stay in place.</p>}
     <div className="project-actions">
       <button className="secondary-btn" onClick={close}>Cancel</button>
       {!loading && <button className={scan ? "secondary-btn" : "primary-btn"} onClick={() => input.current.click()}>

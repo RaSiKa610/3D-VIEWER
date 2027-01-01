@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
-  Footprints, House, Layers, Lightbulb, PaintRoller, Plus, Redo2, RotateCcw, Ruler, Sofa, Trash2, Trees, Undo2 } from "lucide-react"
+  Footprints, House, Layers, Lightbulb, PaintRoller, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
@@ -26,6 +26,8 @@ import { defaultRoof } from "../components/roofSettings"
 import { defaultYard, gardenSample, plants } from "../components/landscape"
 import useYard from "../components/useYard"
 import YardPanel from "../components/YardPanel"
+import { roomLabels, renameRoom } from "../components/roomLabels"
+import { RoomPanel } from "../components/RoomLabels.jsx"
 import "./floorEditor.css"
 
 const BuildingPreview = lazy(() => import("../components/BuildingPreview"))
@@ -151,6 +153,7 @@ const buildingPlan = {
 }
 
 const roofPlan = { ...buildingPlan, roof: { ...defaultRoof, finish: "clay" } }
+const labelPlan = { ...buildingPlan, calibration: { metersPerPixel: 0.012, unit: "m" } }
 const exteriorPlan = { ...buildingPlan, roof: { ...defaultRoof, style: "hip", pitch: 28 }, yard: gardenSample }
 
 function Editor({ plan, demo, walkDemo }) {
@@ -175,7 +178,7 @@ function Editor({ plan, demo, walkDemo }) {
   const [selected, setSelected] = useState(showOpenings || multi ? 5 : null)
   const [pickedSlot, setPickedSlot] = useState(multi ? 1 : null)
   const scale = history.calibration
-  const [panel, setPanel] = useState(plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
+  const [panel, setPanel] = useState(plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
     plan.surfaces ? "materials" : scale ? "measure" : initial.furniture.length ? "furniture" : "walls")
   const exterior = (panel === "roof" || panel === "yard") && !walking && !editing
   const landscaping = exterior && panel === "yard"
@@ -216,10 +219,21 @@ function Editor({ plan, demo, walkDemo }) {
   const [lengths, setLengths] = useState(true)
   const [areas, setAreas] = useState(true)
   const detect = measuring && !!scale
-  const needRooms = walking || lightingPanel || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
+  const naming = panel === "rooms"
+  const [showNames, setShowNames] = useState(() => plan === labelPlan || levels.some(f => f.roomNames.length))
+  const [pickedRoom, setPickedRoom] = useState(0)
+  const needRooms = naming || showNames || walking || lightingPanel || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
   const result = useMemo(() => roofRooms ? roofRooms[active] : needRooms ? planRooms(history.walls, plan) : null,
     [roofRooms, active, needRooms, history.walls, plan])
   const rooms = result?.rooms ?? empty
+  const names = history.roomNames
+  const needLabels = showNames || naming || measuring || painting
+  const labels = useMemo(() => needLabels && rooms.length ? roomLabels(rooms, history.furniture, names, plan, scale) : empty,
+    [needLabels, rooms, history.furniture, names, plan, scale])
+  const roomIndex = labels[pickedRoom] ? pickedRoom : 0
+  const tags = useMemo(() => showNames && labels.length && !measuring && !lightPlacement && !walking
+    ? { rows: labels, active: naming ? roomIndex : -1, pick: naming ? setPickedRoom : null } : null,
+    [showNames, labels, measuring, lightPlacement, walking, naming, roomIndex])
   const byRoom = useMemo(() => locateFinishes(rooms, surfaces, plan), [rooms, surfaces, plan])
   const [kind, id] = surface.split(":")
   const target = kind === "wall" && !history.walls[id] ? "walls" : kind === "room" && !rooms[id] ? "floor" : surface
@@ -282,6 +296,7 @@ function Editor({ plan, demo, walkDemo }) {
   }, [])
 
   function floorAction(action) {
+    setPickedRoom(0)
     cancelYard()
     select(null)
     setArrival(null)
@@ -289,7 +304,7 @@ function Editor({ plan, demo, walkDemo }) {
     setItemPreview(null)
     setSurface("floor")
     chooseLight(0)
-    setPanel("floors")
+    setPanel(naming && action.type === "switch" ? "rooms" : "floors")
     setOverview(false)
     if (action.type === "blank" || action.type === "importBlueprint") setEditing(true)
     if (action.type === "importBlueprint") setSource(true)
@@ -442,6 +457,7 @@ function Editor({ plan, demo, walkDemo }) {
               editor={landscaping ? yardEditor : null} facade={history.yard.facade}
               roomResults={roofRooms} roof={exterior ? history.roof : undefined}/>
           </Suspense> : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+            tags={!editing && !inspecting && !preview ? tags : null} walkLabels={showNames ? labels : null}
             flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
@@ -462,6 +478,13 @@ function Editor({ plan, demo, walkDemo }) {
           }}><Layers/>Floors</button>
         </div>
         <div className="level-switch exterior-switch">
+          <button aria-pressed={naming} onClick={() => {
+            select(null)
+            cancelYard()
+            setOverview(false)
+            setPanel("rooms")
+            setShowNames(true)
+          }}><Tags/>Rooms</button>
           <button aria-pressed={exterior && !landscaping} onClick={() => {
             select(null)
             cancelYard()
@@ -501,14 +524,18 @@ function Editor({ plan, demo, walkDemo }) {
           <figcaption>Original detection</figcaption>
           <img src={`data:image/png;base64,${blueprint.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
-        {landscaping ? <YardPanel editor={yardEditor}/>
+        {naming ? <RoomPanel key={active} rows={labels} active={roomIndex} pick={setPickedRoom} show={showNames}
+          toggle={() => setShowNames(!showNames)} scale={scale} result={result} names={names}
+          rename={value => dispatch({ roomNames: renameRoom(names, labels[roomIndex], plan, value) })}
+          clearHidden={() => dispatch({ roomNames: labels.flatMap(row => row.pins) })}/>
+          : landscaping ? <YardPanel editor={yardEditor}/>
           : exterior ? <RoofPanel levels={levels} results={roofRooms} settings={history.roof}
           dispatch={dispatch} gap={roofGap} setGap={setRoofGap}/>
           : panel === "floors" ? <FloorPanel {...{ plan, history, dispatch, gap, setGap, stacked }} act={floorAction} setView={viewBuilding}/>
           : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
           choose={chooseLight} change={changeLight} placing={lightPlacement} place={setLightPlacement}/>
-          : painting ? <SurfacePanel {...{ walls, materials, scale, editing }} setTarget={setSurface} change={changeFinish}/>
-          : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo }}
+          : painting ? <SurfacePanel {...{ walls, materials, scale, editing, labels }} setTarget={setSurface} change={changeFinish}/>
+          : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo, labels }}
           traced={traced} removeArea={i => dispatch({ outlines: history.outlines.filter((_, j) => i !== j) })}
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
           : panel === "furniture" ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
@@ -536,7 +563,7 @@ function Editor({ plan, demo, walkDemo }) {
             disabled={levels === initial.levels && scale === initial.calibration && history.roof === initial.roof && history.yard === initial.yard}><RotateCcw/>
             {levels.length > 1 ? "Reset building" : "Reset layout"}</button>
           <button onClick={download} disabled={!!trace}><Download/>Save plan</button>
-          <p>Save before leaving. The JSON includes all floors, stairs, roof, ceilings, landscaping, scale, traced areas, walls, openings, furniture, materials and lighting without the blueprint images.</p>
+          <p>Save before leaving. The JSON includes all floors, room names, stairs, roof, ceilings, landscaping, scale, traced areas, walls, openings, furniture, materials and lighting without the blueprint images.</p>
         </div>
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
@@ -602,6 +629,7 @@ function Editor({ plan, demo, walkDemo }) {
               onClick={() => setSnapping(!snapping)}><Magnet/>Snap</button>
           </div>}
           <PlanBoard key={active} plan={plan} walls={walls} selected={selected} select={select} activeSlot={activeSlot} draw={draw}
+            tags={!draw && !placing && !preview && !itemPreview ? tags : null}
             referenceWalls={history.walls}
             flights={flights} editStair={() => { select(null); setPanel("floors") }}
             moveStair={(stair, gesture) => dispatch({ stair, gesture })}
@@ -612,7 +640,8 @@ function Editor({ plan, demo, walkDemo }) {
             furniture={{ items, placing, active: activeItem, select: selectItem, add: addItem,
               change: changeItem, preview: setItemPreview }}
             snapping={snapping} showSource={source} blueprint={blueprint} preview={setPreview} commit={commit}/>
-          <p className="plan-hint">{painting ? "Select a wall or floor to change its finish. See textures in 3D view."
+          <p className="plan-hint">{naming ? "Choose a room label to rename it. Zoom in to see more detail."
+            : painting ? "Select a wall or floor to change its finish. See textures in 3D view."
             : trace ? trace.length >= 3 && !draft ? "Undo the last point. Use distinct corners without crossing edges."
             : draft ? dimension(draft.area, scale, 2) + " · Add corners or finish the area."
             : "Tap at least three corners around a room. Turn off Snap to trace freely."
@@ -636,7 +665,7 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
   return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk" || sample === "stairs"}/>

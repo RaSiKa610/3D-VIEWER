@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, RotateCcw } from "lucide-react"
 import { createWalkWorld } from "./walkWorld"
+import { roomAt } from "./planFinishes"
 import { walkInput } from "./walkInput"
 import { createStairViews, prepareStairTravel } from "./stairTravel"
 import "./walkthrough.css"
@@ -10,12 +11,18 @@ const pad = [
   ["KeyS", "Move backward", <ArrowDown/>], ["KeyD", "Move right", <ArrowRight/>],
 ]
 
-export default function Walkthrough({ walls, furniture, imageWidth, imageHeight, rooms, scale, bridge, demo,
+export default function Walkthrough({ walls, furniture, imageWidth, imageHeight, rooms, labels, scale, bridge, demo,
   flights, levels, ceilingFinish, travel, arrival }) {
   const world = useMemo(() => createWalkWorld({ walls, furniture, imageWidth, imageHeight, rooms, scale, flights }),
     [walls, furniture, imageWidth, imageHeight, rooms, scale, flights])
   const marker = useRef(null), action = useRef(null), notice = useRef(null), controller = useRef(null)
-  const hud = useRef(null)
+  const hud = useRef(null), location = useRef(null)
+  const showLocation = useEffectEvent(({ x, z }) => {
+    if (!location.current) return
+    const index = roomAt(rooms, x * imageWidth / world.width, z * imageHeight / world.depth)
+    const title = labels[index]?.name ?? ""
+    if (location.current.textContent !== title) location.current.textContent = title
+  })
   // Lighting edits replace the levels array but must not reset the walk.
   const prepare = useEffectEvent(flight =>
     prepareStairTravel(world, flight, levels, { imageWidth, imageHeight }, scale))
@@ -38,6 +45,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     }
     function refresh() {
       pose(player)
+      showLocation(player)
       const stair = world.nearbyStair()
       const door = !stair && world.nearbyDoor()
       action.current.hidden = !door && !stair
@@ -141,6 +149,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
           <path d="M0 -25 L16 15 L0 9 L-16 15Z" fill="#ff7139" stroke="white" strokeWidth="4" strokeLinejoin="round"/>
         </g>
       </svg>
+      {labels && <strong ref={location} className="walk-room" role="status"/>}
       <span>Tap map to move</span>
     </div>
     <div className="walk-pad">

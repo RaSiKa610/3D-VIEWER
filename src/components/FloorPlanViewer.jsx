@@ -16,24 +16,26 @@ import { createStairMesh, disposeStairs } from "./stairMeshes"
 import { levelRise } from "./stairs"
 import { createCeiling, disposeCover, floorCover } from "./coverMeshes"
 import WebGLGuard from "./WebGLGuard"
+import { RoomTags } from "./RoomLabels.jsx"
+import { positionRoomTags } from "./roomLabels"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot, tags, walkLabels,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
   lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, levels, travel, arrival, walkSite }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
-      <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
+      <FloorPlanScene {...plan} tags={tags} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
         onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking} ceilingFinish={ceilingFinish}
         lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
         placement={placement} finishPlacement={finishPlacement} flights={flights} walkSite={walkSite}/>
       {walking && <Suspense fallback={null}>
-        <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}
+        <Walkthrough {...plan} rooms={materials.rooms} labels={walkLabels} scale={scale} bridge={bridge} demo={walkDemo}
           flights={flights} levels={levels} ceilingFinish={ceilingFinish} travel={travel} arrival={arrival}/>
       </Suspense>}
     </WebGLGuard>
@@ -41,8 +43,9 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting, ceilingFinish,
-  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights, walkSite }) {
+  materials: styles, tags, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights, walkSite }) {
   const mountRef = useRef(null)
+  const tagHost = useRef(null), projectTags = useRef(null)
   const update = useRef(null)
   const illuminate = useRef(null)
   const landscape = useRef(null)
@@ -141,6 +144,22 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     let pickups = [], inspectingIndex = null, inspectedScale
     let meshes, select, pickItem, pickSurface, start
     let pending = 0
+    const tagPoint = new THREE.Vector3()
+    const unit = 500 / Math.max(imageWidth, imageHeight)
+    let tagHeight = WALL_HEIGHT
+    function placeTags() {
+      if (!tagHost.current) return
+      const w = el.clientWidth, h = el.clientHeight
+      positionRoomTags(tagHost.current, (x, y) => {
+        tagPoint.set(x * unit, tagHeight, y * unit).project(camera)
+        if (tagPoint.z < -1 || tagPoint.z > 1) return null
+        return { x: (1 + tagPoint.x) * w / 2, y: (1 - tagPoint.y) * h / 2 }
+      })
+    }
+    projectTags.current = height => {
+      tagHeight = height * 0.85
+      draw()
+    }
     function draw() {
       if (pending) return
       pending = requestAnimationFrame(() => {
@@ -152,6 +171,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         }
         stairViews?.update(camera)
         renderer.render(scene, placing ? topCamera : camera)
+        placeTags()
       })
     }
     controls.addEventListener("change", draw)
@@ -326,6 +346,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
       bridge.current = null
+      projectTags.current = null
       landscape.current = null
       illuminate.current = null
       update.current = null
@@ -352,6 +373,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   }, [imageWidth, imageHeight, bridge])
 
   useEffect(() => {
+    if (tags) projectTags.current?.(ceiling)
+  }, [tags, ceiling, imageWidth, imageHeight])
+
+  useEffect(() => {
     if (!walkSite) return
     let site, disposed = false
     import("./landscapeMeshes").then(({ createLandscape }) => {
@@ -371,6 +396,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   return (
     <>
       <div ref={mountRef} style={{ width: "100%", height: "100%", background: "#111" }}/>
+      <RoomTags ref={tagHost} tags={tags}/>
       {placement && <LightPlacement key={placement} mode={placement} selected={selectedLight} lighting={lighting}
         plan={{ imageWidth, imageHeight }} walls={walls} materials={styles} ceiling={ceiling}
         onPlace={onLightPick} done={finishPlacement}/>}

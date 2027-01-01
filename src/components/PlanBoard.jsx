@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { RoomTags } from "./RoomLabels.jsx"
+import { positionRoomTags } from "./roomLabels"
 import { Maximize, Minus, Plus } from "lucide-react"
 import { dragWall, endpoint, snapPoint, wallLength, wallLimit } from "./floorEditing"
 import { moveGuides, pointGuides, wallReferences } from "./wallGuides"
@@ -82,7 +84,7 @@ function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel,
 }
 
 export default function PlanBoard({ plan, walls, selected, select, activeSlot, draw, snapping, showSource, preview, commit,
-  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials,
+  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials, tags,
   flights = [], editStair, moveStair, blueprint, referenceWalls = walls }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
@@ -107,6 +109,14 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
     return () => observer.disconnect()
   }, [])
   const pixel = viewport?.width && viewport.height ? Math.max(width / viewport.width, height / viewport.height) : 0
+  const tagHost = useRef(null)
+  useLayoutEffect(() => {
+    if (!tags || !pixel) return
+    positionRoomTags(tagHost.current, (x, y) => ({
+      x: viewport.width / 2 + (x - view.x * w) / pixel,
+      y: viewport.height / 2 + (y - view.y * h) / pixel,
+    }))
+  }, [tags, pixel, viewport, view, w, h])
 
   function zoom(factor, point = view) {
     setAim(null)
@@ -333,6 +343,7 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
           showAll={measuring && lengths && scale} showSelected={!measuring || lengths || !scale}
           {...{ walls, plan, selected, scale, rooms, traced, pixel }}/>}
       </svg>
+      <RoomTags tags={tags} ref={tagHost}/>
       <div className="plan-zoom">
         <button aria-label="Zoom out" disabled={view.zoom === 1} onClick={() => zoom(1 / 1.4)}><Minus/></button>
         <span>{Math.round(view.zoom * 100)}%</span>

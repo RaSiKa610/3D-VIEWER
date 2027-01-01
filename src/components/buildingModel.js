@@ -9,6 +9,7 @@ import { createOpeningMeshes } from "./openingMeshes.js"
 import { createStairMesh, disposeStairs } from "./stairMeshes.js"
 import { floorFlights, levelRise } from "./stairs.js"
 import { createRoof, createCeiling, disposeCover, floorCover } from "./coverMeshes.js"
+import { createFacade, paintFacade } from "./landscapeMeshes.js"
 
 // Only the whole-building view allocates the other levels. Keep the model
 // centered so separating floors preserves the user's orbit target.
@@ -48,9 +49,23 @@ export function createBuildingModel(scene, levels, plan, roomResults) {
     const stair = createStairMesh(flights.filter(f => f.up))
     if (stair) group.add(stair)
     const rise = levelRise(level)
-    let footprint, ceiling, roof, previous
+    let footprint, ceiling, roof, previous, facadeMesh, previousFacade
     return {
       group, rise,
+      finish(name) {
+        if (previousFacade === name) return
+        previousFacade = name
+        if (!name || name === "original") {
+          disposeCover(facadeMesh)
+          facadeMesh = null
+        } else {
+          if (!facadeMesh) {
+            facadeMesh = createFacade(geometry.boxes, rooms, plan)
+            group.add(facadeMesh)
+          }
+          paintFacade(facadeMesh, name)
+        }
+      },
       cover(settings) {
         if (previous === settings) return roof?.userData.height ?? 0
         if (settings && footprint === undefined) footprint = floorCover(walls, result, plan)
@@ -68,6 +83,7 @@ export function createBuildingModel(scene, levels, plan, roomResults) {
         return roof?.userData.height ?? 0
       },
       dispose() {
+        disposeCover(facadeMesh)
         disposeCover(roof)
         disposeCover(ceiling)
         disposeStairs(stair)
@@ -81,10 +97,22 @@ export function createBuildingModel(scene, levels, plan, roomResults) {
     }
   })
   return {
-    arrange(gap, settings) {
+    get groundY() { return floors[0].group.position.y },
+    // Only check occlusion when committing a site click. A pointer aimed
+    // at the roof must not drop an object on the lawn behind the house.
+    nearestSurface(ray) {
+      const objects = []
+      for (const { group } of floors) group.traverseVisible(child => {
+        if (child.isMesh && (child.name === "Roof" || child.name === "Ceiling" ||
+            child.name === "Facade" || child.userData.walls)) objects.push(child)
+      })
+      return ray.intersectObjects(objects, false)[0]?.distance ?? Infinity
+    },
+    arrange(gap, settings, facade) {
       const height = floors.reduce((total, f) => total + f.rise + f.cover(settings), 0) + gap * (floors.length - 1)
       let y = -height / 2
-      for (const { group, rise } of floors) {
+      for (const { group, rise, finish } of floors) {
+        finish(facade)
         group.position.y = y
         y += rise + gap
       }

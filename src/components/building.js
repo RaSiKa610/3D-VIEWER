@@ -1,6 +1,7 @@
 import { defaultLighting } from "./floorLighting.js"
 import { plainPlan } from "./planFinishes.js"
 import { defaultRoof } from "./roofSettings.js"
+import { defaultYard } from "./landscape.js"
 
 export const floorLimit = 6
 
@@ -19,11 +20,11 @@ export function startBuilding(plan) {
   if (plan.source) levels[0].blueprint = { source: plan.source, previewPng: plan.previewPng }
   const active = plan.active ?? 0
   return { levels, active, calibration: plan.calibration ?? null, roof: plan.roof ?? defaultRoof,
-    ...levels[active], past: [], future: [] }
+    yard: plan.yard ?? defaultYard, ...levels[active], past: [], future: [] }
 }
 
-function snapshot({ levels, active, calibration, roof }) {
-  return { levels, active, calibration, roof, ...levels[active] }
+function snapshot({ levels, active, calibration, roof, yard }) {
+  return { levels, active, calibration, roof, yard, ...levels[active] }
 }
 
 // Edits store immutable floor references. Navigation alone never consumes an
@@ -31,7 +32,7 @@ function snapshot({ levels, active, calibration, roof }) {
 export function editBuilding(state, action) {
   const { type, gesture } = action
   const { past, future } = state
-  let { levels, active, calibration, roof } = state
+  let { levels, active, calibration, roof, yard } = state
   const before = snapshot(state)
   if (type === "undo") return past.length ? {
     ...past.at(-1), past: past.slice(0, -1), future: [before, ...future],
@@ -67,6 +68,10 @@ export function editBuilding(state, action) {
     active = action.initial.active
     calibration = action.initial.calibration
     roof = action.initial.roof
+    yard = action.initial.yard
+  } else if (action.yard) {
+    yard = action.yard
+    if (yard.items === state.yard.items && yard.ground === state.yard.ground && yard.facade === state.yard.facade) return state
   } else if (action.roof) {
     roof = action.roof
     if (Object.keys(roof).every(key => roof[key] === state.roof[key])) return state
@@ -78,6 +83,6 @@ export function editBuilding(state, action) {
       levels = levels.map((floor, i) => i === active ? changed : floor)
     } else if (calibration === state.calibration) return state
   }
-  return { levels, active, calibration, roof, ...levels[active], gesture, future: [],
+  return { levels, active, calibration, roof, yard, ...levels[active], gesture, future: [],
     past: gesture && gesture === state.gesture ? past : [...past.slice(-49), before] }
 }

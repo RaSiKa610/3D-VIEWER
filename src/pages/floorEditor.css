@@ -5,9 +5,30 @@
 .level-switch select, .level-switch button, .walk-floors { padding: 8px 11px; border: 1px solid #414348;
   border-radius: 9px; background: #202124; font-size: 13px; font-weight: 650; }
 .level-switch select { flex: 1; min-width: 0; padding-inline: 5px; font-size: 12px; }
-.level-switch button { display: flex; align-items: center; padding-inline: 5px; gap: 4px; font-size: 12px; }
+.level-switch button { display: flex; align-items: center; justify-content: center; padding-inline: 10px; gap: 7px; font-size: 12px; }
 .level-switch button[aria-pressed=true] { border-color: #b66944; color: #ffac7f; }
 .level-switch button svg { width: 15px; }
+.level-switch.exterior-switch { margin-top: -6px; }
+@media (max-width: 880px) {
+  .level-switch.exterior-switch { margin-top: 6px; }
+}
+.exterior-switch button { flex: 1; }
+.yard-panel .toggle-row button, .yard-panel .yard-grid button { padding: 6px 4px; font-size: 12px; gap: 4px; }
+.yard-panel h2 { margin: 6px 0 0; }
+.yard-panel .yard-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+.yard-panel .yard-grid button,.yard-panel .finishes button { flex-direction: column; justify-content: center; text-transform: capitalize; font-size: 11px; }
+.yard-panel .yard-grid svg { color: #9bbc93; }
+.yard-panel button[aria-pressed=true] svg { color: var(--orange); }
+.yard-panel .finishes span { background: linear-gradient(120deg,#878b91 50%,#ccc 50%); width: 28px; height: 14px;
+  border-radius: 4px; border: 1px solid #ffffff30; }
+.yard-panel select { min-width: 0; width: 100%; }
+.yard-controls { display: grid; gap: 5px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.yard-controls svg { width: 14px; }
+.floor-editor .yard-controls [role=alert] { color: #ffad81; }
+.yard-hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 16px; display: flex;
+  align-items: center; gap: 12px; font-size: 13px; background: #171b1df5; border: 1px solid #ffffff26;
+  padding: 3px 10px 3px 16px; border-radius: 10px; width: max-content; max-width: 94%; pointer-events: auto; }
+.plan-stage .yard-hint button { color: #ffac7f; padding-inline: 8px; }
 .roof-panel .toggle-row button { font-size: 12px; text-transform: capitalize; padding: 6px 3px; gap: 5px; }
 .roof-panel .cover-colors button { flex-direction: column; font-size: 11px; }
 .cover-colors span { display: block; width: 26px; height: 18px; border-radius: 4px; border: 1px solid #ffffff35; }

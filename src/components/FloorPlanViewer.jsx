@@ -23,7 +23,7 @@ const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
-  lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, travel, arrival }) {
+  lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, travel, arrival, walkSite }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
@@ -31,7 +31,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
       <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
         onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking} ceilingFinish={ceilingFinish}
         lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
-        placement={placement} finishPlacement={finishPlacement} flights={flights}/>
+        placement={placement} finishPlacement={finishPlacement} flights={flights} walkSite={walkSite}/>
       {walking && <Suspense fallback={null}>
         <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}
           flights={flights} travel={travel} arrival={arrival}/>
@@ -41,10 +41,11 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
 }
 
 function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting, ceilingFinish,
-  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights }) {
+  materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights, walkSite }) {
   const mountRef = useRef(null)
   const update = useRef(null)
   const illuminate = useRef(null)
+  const landscape = useRef(null)
   const ceiling = useMemo(() => typicalWallHeight(walls), [walls])
 
   useEffect(() => {
@@ -98,6 +99,15 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // ── Lighting ──────────────────────────────────────────────────────────────
     const lights = createPlanLights(scene, plan)
+    landscape.current = (createLandscape, { yard, elevation }) => {
+      const site = createLandscape(scene, { imageWidth, imageHeight })
+      site.root.position.set(centerX, -elevation, centerZ)
+      site.update(yard)
+      lights.invalidateShadows()
+      renderer.shadowMap.needsUpdate = true
+      draw()
+      return site
+    }
     const { sun } = lights
     let pickLight
     illuminate.current = (settings, height, selected, walk, inspect, choose, mode) => {
@@ -313,6 +323,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
       bridge.current = null
+      landscape.current = null
       illuminate.current = null
       update.current = null
       cancelAnimationFrame(pending)
@@ -336,6 +347,15 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       }
     }
   }, [imageWidth, imageHeight, bridge])
+
+  useEffect(() => {
+    if (!walkSite) return
+    let site, disposed = false
+    import("./landscapeMeshes").then(({ createLandscape }) => {
+      if (!disposed) site = landscape.current?.(createLandscape, walkSite)
+    })
+    return () => { disposed = true; site?.dispose() }
+  }, [walkSite, imageWidth, imageHeight])
 
   useEffect(() => {
     update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking, activeSlot, flights ?? [], ceilingFinish)

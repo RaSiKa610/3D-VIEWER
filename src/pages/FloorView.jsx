@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
-  Footprints, House, Layers, Lightbulb, PaintRoller, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
+  Footprints, House, Layers, Lightbulb, PaintRoller, Play, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
@@ -156,11 +156,12 @@ const roofPlan = { ...buildingPlan, roof: { ...defaultRoof, finish: "clay" } }
 const labelPlan = { ...buildingPlan, calibration: { metersPerPixel: 0.012, unit: "m" } }
 const exteriorPlan = { ...buildingPlan, roof: { ...defaultRoof, style: "hip", pitch: 28 }, yard: gardenSample }
 
-function Editor({ plan, demo, walkDemo }) {
+function Editor({ plan, demo, walkDemo, tourDemo }) {
   const showOpenings = plan === openingPlan && !walkDemo
   const multi = plan === multiPlan
-  const [walking, setWalking] = useState(walkDemo)
-  const exitWalk = useCallback(() => setWalking(false), [])
+  const [walking, setWalking] = useState(walkDemo || tourDemo)
+  const [touring, setTouring] = useState(tourDemo)
+  const exitWalk = useCallback(() => { setTouring(false); setWalking(false) }, [])
   const initial = useMemo(() => startBuilding(plan), [plan])
   const [history, dispatch] = useReducer(editBuilding, initial)
   const { levels, active, blueprint } = history
@@ -436,7 +437,7 @@ function Editor({ plan, demo, walkDemo }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
   }
 
-  function enterWalk() {
+  function enterWalk(guided = false) {
     cancelYard()
     select(null)
     setOverview(false)
@@ -444,6 +445,7 @@ function Editor({ plan, demo, walkDemo }) {
     setEditing(false)
     setPreview(null)
     setItemPreview(null)
+    setTouring(guided)
     setWalking(true)
   }
 
@@ -457,6 +459,7 @@ function Editor({ plan, demo, walkDemo }) {
               editor={landscaping ? yardEditor : null} facade={history.yard.facade}
               roomResults={roofRooms} roof={exterior ? history.roof : undefined}/>
           </Suspense> : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+            tour={touring ? { active, explore: point => { setArrival(point); setTouring(false) } } : null}
             tags={!editing && !inspecting && !preview ? tags : null} walkLabels={showNames ? labels : null}
             flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
@@ -569,9 +572,9 @@ function Editor({ plan, demo, walkDemo }) {
       </aside>
       <section className="plan-stage" aria-label="Floor plan workspace">
         {walking && <>
-          <button className="exit-walk" onClick={exitWalk}><Box/>Exit walk</button>
-          <WalkLighting lighting={lighting} change={changeLight}/>
-          {levels.length > 1 && <select className="walk-floors" aria-label="Walk on floor" value={active}
+          <button className="exit-walk" onClick={exitWalk}><Box/>{touring ? "Exit tour" : "Exit walk"}</button>
+          {!touring && <WalkLighting lighting={lighting} change={changeLight}/>}
+          {!touring && levels.length > 1 && <select className="walk-floors" aria-label="Walk on floor" value={active}
             onChange={e => travel(null, Number(e.target.value))}>
             {levels.map((_, i) => <option key={i} value={i}>Floor {i + 1}</option>)}
           </select>}
@@ -593,7 +596,8 @@ function Editor({ plan, demo, walkDemo }) {
               setInspecting(false)
               setDraw(false); setPlacing(null); setItemPreview(null); setPreview(null); setEditing(false)
             }}><Box/>3D view</button>
-            <button onClick={enterWalk} title="First-person walkthrough"><Footprints/>Walk</button>
+            <button onClick={() => enterWalk()} title="First-person walkthrough"><Footprints/>Walk</button>
+            <button onClick={() => enterWalk(true)} title="Guided house tour"><Play/>Tour</button>
           </div>
           <div className="plan-history">
             <button disabled={trace ? !trace.length : !history.past.length} aria-label="Undo" title="Undo"
@@ -665,8 +669,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk" || sample === "stairs"}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"} walkDemo={sample === "walk" || sample === "stairs"}/>
 }

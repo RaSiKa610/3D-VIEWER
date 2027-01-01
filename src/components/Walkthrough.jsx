@@ -91,6 +91,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
       const placed = arrival ? world.reset(arrival.x, arrival.z, arrival.heading)
         : demo === "stairs" ? world.arrive(flights[0]?.stair)
         : demo === "door" && world.reset(225, 248.75, Math.PI / 2)
+      if (placed && arrival?.pitch != null) player.pitch = arrival.pitch
       if (!placed && !world.reset()) {
         return message("Start blocked. Choose a spot on the map")
       }

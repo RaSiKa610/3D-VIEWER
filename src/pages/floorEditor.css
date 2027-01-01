@@ -251,7 +251,7 @@
 .plan-hint { font-size: 13px; color: var(--muted); text-align: center; padding: 9px 18px 16px; }
 .floor-samples { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
 .floor-samples .secondary-btn { font-size: 13px; min-height: 42px; }
-@media (max-width: 1390px) {
+@media (max-width: 1560px) {
   .plan-tools { margin-top: 8px; }
 }
 @media (max-width: 1450px) {
@@ -270,6 +270,9 @@
   .item-grid { grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); }
   .item-colors { max-width: 280px; }
   .floor-editor .floor-details .tool-group { margin-block: 10px; padding-top: 10px; }
+}
+@media (max-width: 490px), (min-width: 881px) and (max-width: 940px) {
+  .plan-switch button svg { display: none; }
 }
 @media (max-width: 400px) {
   .floor-tabs button { min-height: 32px; }

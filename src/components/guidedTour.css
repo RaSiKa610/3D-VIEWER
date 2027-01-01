@@ -1,0 +1,35 @@
+.guided-tour { position: absolute; inset: 0; color: #fff; background: transparent; user-select: none; }
+.tour-veil { position: absolute; inset: 0; background: #111315; }
+.tour-map, .tour-dock, .tour-empty { position: absolute; background: #181a1ef5; border: 1px solid #ffffff30;
+  box-shadow: 0 5px 24px #0003; border-radius: 16px; }
+.tour-map { top: 16px; right: 16px; width: clamp(134px, 16vw, 224px); height: clamp(96px, 17vh, 172px); padding: 8px; }
+.tour-dock, .tour-empty { bottom: 22px; left: 50%; transform: translateX(-50%); width: min(510px, 94%); padding: 15px 18px; }
+.tour-empty { color: white; text-align: center; }
+.tour-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; }
+.tour-info span { grid-column: 1/-1; color: #ffad81; font-size: 11px; font-weight: 750;
+  text-transform: uppercase; letter-spacing: 1.2px; }
+.tour-info strong { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tour-info small { font-size: 13px; color: #d3d6dc; }
+.tour-progress { height: 3px; margin: 12px 0; background: #ffffff29; border-radius: 3px; overflow: hidden; }
+.tour-progress div { height: 100%; background: var(--orange); transform: scaleX(0); transform-origin: left; }
+.tour-controls { display: grid; align-items: center; gap: 5px;
+  grid-template-columns: 34px 38px 34px auto minmax(0,1fr) auto; }
+.tour-controls button, .tour-controls select { display: flex; align-items: center; justify-content: center;
+  height: 36px; min-width: 0; border: 1px solid #ffffff25; border-radius: 9px; background: #292c31;
+  font-size: 12px; font-weight: 650; color: #fff; padding: 0 6px; cursor: pointer; }
+.tour-controls button:hover:enabled, .tour-controls select:hover { border-color: #ffad81; }
+.tour-controls svg { width: 17px; height: 17px; }
+.tour-controls .tour-play { background: var(--orange); color: #151515; border: 0; border-radius: 50%; height: 38px; }
+.tour-controls .tour-explore { gap: 6px; padding-inline: 10px; }
+@media (max-width: 510px) {
+  .tour-dock { padding: 12px; bottom: 12px; }
+  .tour-controls { grid-template-columns: 32px 38px 32px auto 1fr; }
+  .tour-controls select[aria-label="Jump to room"] { grid-column: 1/-1; grid-row: 2; }
+  .tour-controls .tour-explore { padding-inline: 4px; }
+}
+@media (max-height: 500px) {
+  .tour-map { display: none; }
+  .tour-dock { bottom: 6px; padding: 9px; }
+  .tour-info strong { font-size: 16px; }
+  .tour-progress { margin: 6px 0; }
+}

@@ -176,6 +176,6 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
     }
     return false
   }
-  return { player, start, width, depth, eye, radius, footprints, openings, boxes, move, relocate, reset, nearbyDoor,
+  return { player, start, width, depth, eye, radius, footprints, openings, boxes, clear, move, relocate, reset, nearbyDoor,
     toggleDoor, nearbyStair, arrive }
 }

@@ -22,8 +22,9 @@ import { positionRoomTags } from "./roomLabels"
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
 const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
+const GuidedTour = lazy(() => import("./GuidedTour.jsx"))
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot, tags, walkLabels,
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot, tags, walkLabels, tour,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
   lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, levels, travel, arrival, walkSite }) {
   const bridge = useRef(null)
@@ -35,8 +36,9 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
         lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
         placement={placement} finishPlacement={finishPlacement} flights={flights} walkSite={walkSite}/>
       {walking && <Suspense fallback={null}>
-        <Walkthrough {...plan} rooms={materials.rooms} labels={walkLabels} scale={scale} bridge={bridge} demo={walkDemo}
-          flights={flights} levels={levels} ceilingFinish={ceilingFinish} travel={travel} arrival={arrival}/>
+        {tour ? <GuidedTour {...tour} {...{ imageWidth, imageHeight, levels, flights, ceilingFinish, scale, bridge, travel }}/>
+        : <Walkthrough {...plan} rooms={materials.rooms} labels={walkLabels} scale={scale} bridge={bridge} demo={walkDemo}
+          flights={flights} levels={levels} ceilingFinish={ceilingFinish} travel={travel} arrival={arrival}/>}
       </Suspense>}
     </WebGLGuard>
   )

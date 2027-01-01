@@ -1,6 +1,7 @@
 import { angleOf, catalog, itemDimensions, itemLimit, itemScale, newItem, placeItem } from "./furniture.js"
 import { wallOpenings } from "./wallOpenings.js"
 import { typicalWallHeight } from "./planGeometry.js"
+import { bathLayouts } from "./bathroom.js"
 
 // A layout is a placement template only. Store ordinary, independently
 // editable items in one history entry so undo removes the entire run.
@@ -70,7 +71,7 @@ function obstacles(plan, walls, items, skip, flights) {
     }
   }
   items.forEach((item,i) => {
-    if (i !== skip) blocks.push({ ...bounds(item,plan), neighbor: catalog[item.kind].kitchen })
+    if (i !== skip) blocks.push({ ...bounds(item,plan), neighbor: catalog[item.kind].kitchen || catalog[item.kind].bathroom })
   })
   for (const f of flights) blocks.push(rect(f.x/f.unit, f.z/f.unit, 2*f.halfX/f.unit, 2*f.halfZ/f.unit))
   return blocks
@@ -103,8 +104,8 @@ function align(a, blocks, tolerance) {
 }
 
 export function placement(tool, point, { plan, walls, items, flights = [], tolerance = 0 }, skip = -1) {
-  const layout = tool.preset ?? layouts[tool.layout]
-  if (!layout && !catalog[tool.kind].kitchen) return { pieces: [placeItem(plan,tool,point)] }
+  const layout = tool.preset ?? layouts[tool.layout] ?? bathLayouts[tool.layout]
+  if (!layout && !catalog[tool.kind].kitchen && !catalog[tool.kind].bathroom) return { pieces: [placeItem(plan,tool,point)] }
   const { imageWidth: w, imageHeight: h } = plan
   const size = Math.max(w,h), unit = size * tool.scale / 100000
   const box = layout ? rect(point.x*w, point.y*h, layout.width*unit, layout.depth*unit, angleOf(tool))
@@ -125,7 +126,7 @@ export function placement(tool, point, { plan, walls, items, flights = [], toler
     }, item.x, item.y))
   } else if (layout) {
     pieces = layout.pieces.map(([kind,u,v,rotation = 0,upper = "none"]) =>
-      transform({ ...newItem(kind), upper, scale: tool.scale, rotation }, u, v))
+      transform({ ...newItem(kind), ...(catalog[kind].kitchen ? { upper } : {}), scale: tool.scale, rotation }, u, v))
   } else pieces = [{ ...tool, x: x/w, y: y/h }]
   let error
   if (items.length + pieces.length - Number(skip >= 0) > itemLimit) error = "Furniture limit reached."

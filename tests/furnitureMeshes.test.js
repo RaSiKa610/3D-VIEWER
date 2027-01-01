@@ -14,6 +14,7 @@ test("detailed designs preserve the original saved footprints and use bounded ge
     bed: [145, 186], cabinet: [110, 57], desk: [114, 57], coffee: [85, 46],
     counter: [40, 30], drawers: [40, 30], sink: [40, 30], stove: [40, 30],
     fridge: [40, 30], corner: [30, 30], island: [90, 45],
+    vanity: [60,28], toilet: [21,36], shower: [48,48], tub: [84,40], towels: [36,14], linen: [28,23],
   }
   for (const [kind, design] of Object.entries(catalog)) {
     assert.deepEqual([design.width, design.depth], dimensions[kind], kind)

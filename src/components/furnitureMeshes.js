@@ -43,6 +43,12 @@ function profile(radius, rows) {
 
 const bevel = [[-0.5, 0.98, 0.97], [-0.4, 1, 1], [0.4, 1, 1], [0.5, 0.98, 0.97]]
 const shapes = {
+  basin: () => profile(0.42, [
+    [-0.5,0.68,0.62], [-0.44,0.76,0.72], [0.36,0.99,0.99], [0.46,1,1],
+    [0.5,0.98,0.98], [0.5,0.88,0.83], [0.44,0.86,0.8], [-0.12,0.75,0.66], [-0.24,0.7,0.61],
+  ]),
+  seat: () => new THREE.TorusGeometry(0.412,0.088,8,28).rotateX(Math.PI/2).scale(1,1/0.176,1),
+  glass: () => new THREE.BoxGeometry(1,1,1),
   solid: () => new THREE.BoxGeometry(1, 1, 1),
   grain: () => new THREE.BoxGeometry(1, 1, 1),
   disc: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
@@ -113,6 +119,7 @@ export function createFurnitureMeshes(scene) {
   const fabric = new THREE.MeshStandardMaterial({ roughness: 0.96 })
   const metal = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.24 })
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.58 })
+  const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.24, depthWrite: false, roughness: 0.16 })
   const transform = new THREE.Object3D()
   const color = new THREE.Color()
   function allocate(shape, count, old) {
@@ -122,14 +129,15 @@ export function createFurnitureMeshes(scene) {
       old.dispose()
     }
     const timber = ["wood", "leg", "oval", "grain"].includes(shape)
-    const material = timber ? wood : ["metal", "solid", "disc"].includes(shape) ? metal : fabric
+    const material = timber ? wood : shape === "glass" ? glass :
+      ["metal", "solid", "disc", "seat", "basin"].includes(shape) ? metal : fabric
     if (timber && !wood.map) wood.map = woodTexture()
     if (material === fabric && !fabric.map) {
       fabric.map = texture(64, weave)
       fabric.map.repeat.set(2, 2)
     }
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(8, count * 2))
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.castShadow = mesh.receiveShadow = shape !== "glass"
     scene.add(mesh)
     batches.set(shape, mesh)
     return mesh
@@ -175,6 +183,7 @@ export function createFurnitureMeshes(scene) {
       wood.map?.dispose()
       fabric.map?.dispose()
       wood.dispose()
+      glass.dispose()
       metal.dispose()
       fabric.dispose()
     },

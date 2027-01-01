@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useOutletContext } from "react-router-dom"
 import { readFloorPlan } from "../components/floorEditing"
-import { CookingPot, DraftingCompass, Upload, ScanLine, ShieldCheck, X } from "lucide-react"
+import { Bath, CookingPot, DraftingCompass, Upload, ScanLine, ShieldCheck, X } from "lucide-react"
 import { blueprintError, detectBlueprint } from "../components/blueprintUpload"
 
 function FloorPlanUpload() {
@@ -75,6 +75,7 @@ function FloorPlanUpload() {
       {!loading && <div className="floor-samples">
         <Link className="secondary-btn" to="/floor-view?sample=furnished"><DraftingCompass/>Try furnished plan</Link>
         <Link className="secondary-btn" to="/floor-view?sample=kitchen"><CookingPot/>Try kitchen</Link>
+        <Link className="secondary-btn" to="/floor-view?sample=bathroom"><Bath/>Try bathroom</Link>
         <button className="secondary-btn" onClick={() => saved.current.click()}>Open saved plan</button>
         <input hidden type="file" accept=".json" ref={saved} onChange={async event => {
           const project = event.target.files[0]

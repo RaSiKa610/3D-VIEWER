@@ -1,7 +1,8 @@
 import { useRef } from "react"
 import { Copy, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
-import { catalog, itemDimensions, itemParts, itemLimit, itemScale, newItem } from "./furniture"
-import { kitchen, upperLabels, worktops } from "./kitchen"
+import { catalog, itemCategory, itemDimensions, itemParts, itemLimit, itemScale, newItem } from "./furniture"
+import { upperLabels, worktops } from "./kitchen"
+import { bathLayouts, bathStyles, hardware } from "./bathroom"
 import { kitchenTool, layouts, moduleScale } from "./kitchenLayout"
 import KitchenPresets from "./KitchenPresets"
 import { dimension } from "./planMeasurements"
@@ -12,18 +13,18 @@ const colors = ["#79ad99", "#799ac4", "#d99267", "#d7a46c", "#f1e5ce", "#615863"
 
 // Project the same parts used for rendering, in bottom-to-top order.
 export function Footprint({ item, selected, preview }) {
-  const { width, depth, kitchen: modular } = itemDimensions(item)
+  const { width, depth, kitchen: modular, bathroom } = itemDimensions(item)
   const parts = itemParts(item)
   return (
     <g opacity={preview ? 0.72 : 1}>
       <rect x={-width / 2} y={-depth / 2} width={width} height={depth} fill="transparent"/>
       {parts.map((p, index) => (
         <rect key={index} x={p.x - p.width / 2} y={p.z - p.depth / 2} width={p.width} height={p.depth}
-          rx={p.shape === "disc" ? p.width/2 : p.shape === "oval" ? p.width * 0.44 : modular ? 0.25 : Math.min(6, p.width / 5, p.depth / 5)}
-          ry={p.shape === "oval" ? p.depth * 0.44 : undefined}
-          fill={p.color ?? item.color} stroke="#211f22" strokeWidth={Math.min(modular ? 0.35 : 1.4, p.depth / 4)}/>
+          rx={p.shape === "disc" ? p.width/2 : ["oval","basin","seat"].includes(p.shape) ? p.width * 0.44 : modular || bathroom ? 0.25 : Math.min(6, p.width / 5, p.depth / 5)}
+          ry={["oval","basin","seat"].includes(p.shape) ? p.depth * 0.44 : undefined}
+          fill={p.shape === "seat" ? "#c5dde2" : p.color ?? item.color} stroke="#211f22" strokeWidth={Math.min(modular || bathroom ? 0.35 : 1.4, p.depth / 4)}/>
       ))}
-      {modular && <path d={`M-3 ${depth/2-4}h6l-3 3Z`} fill="#e97335" stroke="#49200b" strokeWidth=".5"/>}
+      {(modular || bathroom) && <path d={`M-3 ${depth/2-4}h6l-3 3Z`} fill="#e97335" stroke="#49200b" strokeWidth=".5"/>}
       {(selected || preview) && <rect x={-width / 2 - 1} y={-depth / 2 - 1} width={width + 2} height={depth + 2}
         rx="2" fill="none" stroke={preview || "#ff853d"} strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
     </g>
@@ -40,25 +41,25 @@ export function FurnitureSymbol({ item, plan, index, selected, preview }) {
   )
 }
 
-function LayoutPicker({ items, placing, onPlace, size }) {
+function LayoutPicker({ items, placing, onPlace, size, bathroom }) {
   return <>
     <h3>Start with a layout</h3>
     <div className="item-grid kitchen-layouts">
-      {Object.entries(layouts).map(([key, layout]) =>
+      {Object.entries(bathroom ? bathLayouts : layouts).map(([key, layout]) =>
         <button key={key} disabled={items.length + layout.pieces.length > itemLimit}
           aria-pressed={placing?.layout === key}
           onClick={() => onPlace(placing?.layout === key ? null : kitchenTool(null, size, key))}>
           <svg aria-hidden="true" viewBox={`0 ${(layout.depth-135)/2} ${layout.width} 135`}>
             {layout.pieces.map(([kind,x,y,r = 0],i) => {
-              const { width, depth } = kitchen[kind]
+              const { width, depth } = catalog[kind]
               return <rect key={i} x={x-width/2+1} y={y-depth/2+1} width={width-2} height={depth-2}
-                rx="3" transform={`rotate(${r} ${x} ${y})`} fill={kind === "sink" || kind === "island" ? "#ff955b" : "#a7c8be"}/>
+                rx="3" transform={`rotate(${r} ${x} ${y})`} fill={["sink","island","vanity"].includes(kind) ? "#ff955b" : "#a7c8be"}/>
             })}
           </svg>
           {layout.label}
         </button>)}
     </div>
-    <h3>Individual units</h3>
+    <h3>{bathroom ? "Individual fixtures" : "Individual units"}</h3>
   </>
 }
 
@@ -82,7 +83,7 @@ function PresetPreview({ preset, plan, rotation }) {
 }
 
 function KitchenSettings({ item, update, applyFinish }) {
-  const options = kitchen[item.kind].upper
+  const options = catalog[item.kind].upper
   return <>
     {options.length > 1 && <label>Above counter
       <select value={item.upper} onChange={e => update({ upper: e.target.value })}>
@@ -105,21 +106,45 @@ function KitchenSettings({ item, update, applyFinish }) {
   </>
 }
 
+function BathSettings({ item, update, decorate }) {
+  return <>
+    <h3>Hardware</h3>
+    <div className="surface-grid bath-options">
+      {Object.entries(hardware).map(([key,color]) =>
+        <button key={key} aria-pressed={item.metal === key} onClick={() => update({ metal: key })}>
+          <span style={{ background: color }}/>{key[0].toUpperCase() + key.slice(1)}
+        </button>)}
+    </div>
+    <h3>Room finishes</h3>
+    {decorate ? <>
+      <div className="surface-grid bath-options">
+        {Object.values(bathStyles).map(style =>
+          <button key={style.label} onClick={() => decorate(style)} title={style.floor + " floor · " + style.metal + " hardware"}>
+            <span style={{ background: `linear-gradient(115deg, ${style.color} 45%, ${style.wood} 45% 70%, ${style.accent} 70%)` }}/>
+            {style.label}
+          </button>)}
+      </div>
+      <p>Applies flooring, fixture colors and hardware to this room. Undo reverses the whole change.</p>
+    </> : <p>Place this fixture inside a closed room to style the bathroom.</p>}
+  </>
+}
+
 export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing, inspect, inspecting,
-  plan, scale, walls, modular, applyFinish, warning }) {
+  plan, scale, walls, modular, bathroom, decorate, applyFinish, warning }) {
   const drag = useRef(null)
   const item = items[active]
   const full = items.length >= itemLimit
-  const size = modular ? moduleScale(plan, walls, scale) : 100
+  const category = bathroom ? "bathroom" : modular ? "kitchen" : "furniture"
+  const size = modular || bathroom ? moduleScale(plan, walls, scale) : 100
   const preset = placing?.preset
-  const layout = preset ?? layouts[placing?.layout]
+  const layout = preset ?? (bathroom ? bathLayouts : layouts)[placing?.layout]
   const sideways = placing?.rotation % 180 === 90
   const unit = Math.max(plan.imageWidth, plan.imageHeight) * (placing?.scale ?? size) / 100000
   const update = patch => change({ ...item, ...patch }, drag.current)
   return (
     <div className="tool-group furnishings">
       <div className="furniture-heading">
-        <h2>{item ? catalog[item.kind].label : modular ? "Kitchen" : "Furniture"}</h2>
+        <h2>{item ? catalog[item.kind].label : bathroom ? "Bathroom" : modular ? "Kitchen" : "Furniture"}</h2>
         {item && <button onClick={() => select(null)}><Plus/>Add another</button>}
         {placing && <button onClick={() => onPlace(null)}><X/>Cancel</button>}
       </div>
@@ -153,6 +178,7 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
           <input type="color" aria-label="Custom furniture color" value={item.color} onChange={e => update({ color: e.target.value })}/>
         </div>
         {modular && <KitchenSettings item={item} update={update} applyFinish={applyFinish}/>}
+        {bathroom && <BathSettings {...{ item, update, decorate }}/>}
         <div className="toggle-row">
           <button disabled={full} onClick={() => onPlace(item)}><Copy/>Duplicate</button>
           <button className="remove-wall" onClick={remove}><Trash2/>Delete</button>
@@ -164,9 +190,10 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
             dimension((sideways ? layout.width : layout.depth)*unit,scale) + ". Tap the plan to place " +
             layout.pieces.length + (layout.pieces.length === 1 ? " unit." : " units.") :
           placing ? "Tap the plan to place the " + catalog[placing.kind].label.toLowerCase() + "." :
+          bathroom ? "Choose a layout or fixture. Select a placed fixture to style the room." :
           modular ? "Choose a layout or a single unit. Select any counter to customize what goes above it." :
           "Choose a piece, then tap the 2D plan to place it."}</p>
-        {modular && placing && <>
+        {(modular || bathroom) && placing && <>
           {preset && <PresetPreview preset={preset} plan={plan} rotation={placing.rotation}/>}
           {preset && <p>{preset.adjusted ? "Scaled to fit the editor’s size limits. Check dimensions before placing."
             : preset.measured ? "100% preserves the original measurements."
@@ -177,9 +204,9 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
             <RotateCw/>Rotate 90° · {placing.rotation}°
           </button>
         </>}
-        {modular && !preset && <LayoutPicker {...{ items, placing, onPlace, size }}/>}
+        {(modular || bathroom) && !preset && <LayoutPicker {...{ items, placing, onPlace, size, bathroom }}/>}
         {!preset && <div className="item-grid">
-          {Object.entries(catalog).filter(([,design]) => !!design.kitchen === modular).map(([kind, design]) => (
+          {Object.entries(catalog).filter(([kind]) => itemCategory(kind) === category).map(([kind, design]) => (
             <button key={kind} disabled={full} aria-pressed={placing?.kind === kind}
               onClick={() => onPlace(placing?.kind === kind ? null : { ...newItem(kind), scale: size })}>
               <svg aria-hidden="true" viewBox={`${-design.width / 2 - 3} ${-design.depth / 2 - 3} ${design.width + 6} ${design.depth + 6}`}>

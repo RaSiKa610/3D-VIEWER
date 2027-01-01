@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
-import { Box, CookingPot, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
+import { Bath, Box, CookingPot, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
   Footprints, House, Layers, Lightbulb, PaintRoller, Play, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import BuildingPreview from "../components/BuildingPreview"
@@ -14,7 +14,8 @@ import { openingOptions } from "../components/openingOptions"
 import { insertOpening, largestGap, openingLimit, openingSpace, wallOpenings, withOpenings } from "../components/wallOpenings"
 import { paint, preset, locateFinishes, roomAt, roomLimit } from "../components/planFinishes"
 import { FurniturePanel } from "../components/Furniture.jsx"
-import { catalog, itemLimit, placeItem, sampleFurniture } from "../components/furniture"
+import { catalog, itemCategory, itemLimit, newItem, placeItem, sampleFurniture } from "../components/furniture"
+import { bathLayouts, bathStyles, styleBathroom } from "../components/bathroom"
 import { kitchenTool, layouts, placement } from "../components/kitchenLayout"
 import DisplaySlider from "../components/DisplaySlider"
 import { MeasurePanel, WallPicker } from "../components/FloorMeasures.jsx"
@@ -200,7 +201,25 @@ const kitchenPlan = { ...kitchenRoom, furniture: placement(kitchenTool(null, 200
   { x: 0.5, y: 245/700 }, { plan: kitchenRoom, walls: kitchenRoom.walls, items: [] }).pieces
   .map(item => item.kind === "island" ? { ...item, y: 430/700, finish: "wood", color: "#ba865a" } : item) }
 
+const bathroomHouse = {
+  ...kitchenHouse, calibration: { metersPerPixel: 0.0125, unit: "m" },
+  walls: openingPlan.walls.map(wall => ({ ...wall, height: 0.21 })),
+  surfaces: { walls: preset("plaster"), floor: preset("wood"), rooms: [] },
+}
+const bathroomPlan = {
+  ...bathroomHouse,
+  surfaces: { ...bathroomHouse.surfaces, rooms: [
+    { x: 0.73, y: 0.72, finish: { ...preset("tile"), color: bathStyles.lagoon.color, size: 60 } },
+  ] },
+  furniture: [...bathroomHouse.furniture, ...[
+    ["vanity",610,408.4], ["toilet",692,414.8], ["shower",770,424.4],
+    ["tub",859,505,90], ["towels",779,574,180], ["linen",597,587.6,180],
+  ].map(([kind,x,y,rotation = 0]) => ({ ...newItem(kind), metal: "brass", x: x/1000, y: y/700, scale: 160, rotation }))],
+}
+const bathView = { x: 352, z: 282, heading: 0, pitch: -0.32 }
+
 function Editor({ plan, demo, walkDemo, tourDemo }) {
+  const bathDemo = plan === bathroomPlan || plan === bathroomHouse
   const kitchenDemo = plan === kitchenPlan || plan === kitchenRoom || plan === kitchenHouse
   const showOpenings = plan === openingPlan && !walkDemo
   const multi = plan === multiPlan
@@ -218,18 +237,18 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
   const [overview, setOverview] = useState(plan === buildingPlan)
   const [gap, setGap] = useState(55)
   const [roofGap, setRoofGap] = useState(0)
-  const [arrival, setArrival] = useState(null)
+  const [arrival, setArrival] = useState(plan === bathroomPlan && walkDemo ? bathView : null)
   const below = levels[active - 1]?.stair, lowerWalls = levels[active - 1]?.walls
   const flights = useMemo(() => linkedFlights(plan, active, below, lowerWalls, history.stair, history.walls),
     [plan, active, below, lowerWalls, history.stair, history.walls])
-  const [editing, setEditing] = useState(plan === kitchenRoom || (!plan.levels && !plan.lighting && !plan.surfaces && (demo || !plan.previewPng)))
+  const [editing, setEditing] = useState(plan === kitchenRoom || bathDemo && !walkDemo || (!plan.levels && !plan.lighting && !plan.surfaces && (demo || !plan.previewPng)))
   const [draw, setDraw] = useState(false)
   const [snapping, setSnapping] = useState(true)
   const [source, setSource] = useState(true)
   const [selected, setSelected] = useState(showOpenings || multi ? 5 : null)
   const [pickedSlot, setPickedSlot] = useState(multi ? 1 : null)
   const scale = history.calibration
-  const [panel, setPanel] = useState(kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
+  const [panel, setPanel] = useState(bathDemo ? "bathroom" : kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
     plan.surfaces ? "materials" : scale ? "measure" : initial.furniture.length ? "furniture" : "walls")
   const exterior = (panel === "roof" || panel === "yard") && !walking && !editing
   const landscaping = exterior && panel === "yard"
@@ -273,7 +292,8 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
   const naming = panel === "rooms"
   const [showNames, setShowNames] = useState(() => plan === labelPlan || levels.some(f => f.roomNames.length))
   const [pickedRoom, setPickedRoom] = useState(0)
-  const needRooms = naming || showNames || walking || lightingPanel || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
+  const bathroom = panel === "bathroom"
+  const needRooms = bathroom || naming || showNames || walking || lightingPanel || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
   const result = useMemo(() => roofRooms ? roofRooms[active] : needRooms ? planRooms(history.walls, plan) : null,
     [roofRooms, active, needRooms, history.walls, plan])
   const rooms = result?.rooms ?? empty
@@ -341,8 +361,8 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
     setTrace(null)
     if (index === null) setInspecting(false)
     const piece = history.furniture[index]
-    setPanel(current => category ?? (piece ? catalog[piece.kind].kitchen ? "kitchen" : "furniture"
-      : current === "kitchen" ? "kitchen" : "furniture"))
+    setPanel(current => category ?? (piece ? itemCategory(piece.kind)
+      : current === "kitchen" || current === "bathroom" ? current : "furniture"))
     setSelected(null)
     setDraw(false)
     setPlacing(null)
@@ -392,7 +412,17 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
     dispatch({ furniture: history.furniture.map(piece => catalog[piece.kind].kitchen && piece.kind !== "fridge"
       ? { ...piece, color, finish, worktop } : piece) })
   }
-  const warning = modular && items[activeItem] && !itemPreview
+  const fixture = bathroom && items[activeItem]
+  const bathRoomIndex = fixture ? roomAt(rooms, fixture.x * plan.imageWidth, fixture.y * plan.imageHeight) : -1
+  function decorate(style) {
+    const edit = styleBathroom(style, bathRoomIndex, { furniture: history.furniture, surfaces, rooms, plan })
+    if (edit) {
+      setInspecting(false)
+      setEditing(false)
+      dispatch(edit)
+    }
+  }
+  const warning = (modular || bathroom) && items[activeItem] && !itemPreview
     ? placement(items[activeItem], items[activeItem], { plan, walls, items, flights }, activeItem).error : null
 
   const changeItem = useCallback((item, gesture) => {
@@ -501,7 +531,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(null)
+    setArrival(bathDemo && bathroom && !active ? bathView : null)
     setEditing(false)
     setPreview(null)
     setItemPreview(null)
@@ -525,7 +555,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
             flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
-            walkDemo={plan === buildingPlan ? "stairs" : walkDemo ? "door" : null}
+            walkDemo={plan === buildingPlan ? "stairs" : walkDemo && !bathDemo ? "door" : null}
             walkSite={walkSite} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
             onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
             finishPlacement={() => setLightPlacement(null)}/>}
@@ -569,6 +599,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
           <button aria-pressed={panel === "walls"} onClick={() => { select(selected); setPanel("walls") }}><PencilLine/>Walls</button>
           <button aria-pressed={panel === "furniture"} onClick={() => selectItem(null, "furniture")}><Sofa/>Furniture</button>
           <button aria-pressed={modular} onClick={() => selectItem(null, "kitchen")}><CookingPot/>Kitchen</button>
+          <button aria-pressed={bathroom} onClick={() => selectItem(null, "bathroom")}><Bath/>Bathroom</button>
           <button aria-pressed={measuring} onClick={() => {
             select(selected ?? (walls.length ? 0 : null))
             setPanel("measure")
@@ -604,8 +635,9 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
           : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo, labels }}
           traced={traced} removeArea={i => dispatch({ outlines: history.outlines.filter((_, j) => i !== j) })}
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
-          : panel === "furniture" || modular ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
-          {...{ walls, modular, applyFinish, warning }}
+          : panel === "furniture" || modular || bathroom ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
+          {...{ walls, modular, bathroom, applyFinish, warning }}
+          decorate={bathRoomIndex >= 0 && (surfaces.rooms.length < roomLimit || byRoom.has(bathRoomIndex)) ? decorate : null}
           inspecting={inspecting} inspect={() => { setEditing(false); setInspecting(!inspecting) }}
           onPlace={beginPlacement} change={changeItem} remove={removeItem} editing={editing}/>
           : <WallSettings plan={plan} scale={scale} walls={walls} selected={selected} remove={remove}
@@ -717,8 +749,9 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
             : measuring ? scale ? "Select a wall to check its length. Switch to Walls to edit."
             : "Select a wall and enter its known length to set the scale."
             : placing?.preset ? "Tap a clear spot to add your kitchen · R to rotate · Esc to cancel"
-            : placing ? "Place " + (placing.layout ? layouts[placing.layout].label + " kitchen" : catalog[placing.kind].label.toLowerCase()) + " · R to rotate · Esc to cancel"
+            : placing ? "Place " + (placing.layout ? (bathroom ? bathLayouts[placing.layout].label : layouts[placing.layout].label + " kitchen") : catalog[placing.kind].label.toLowerCase()) + " · R to rotate · Esc to cancel"
             : activeItem !== null ? "Drag to move · R to rotate · Delete to remove"
+            : bathroom ? "Choose a fixture or layout. Orange arrows show the front."
             : modular ? "Choose a layout or drag a unit. Orange arrows show the front."
             : panel === "furniture" ? "Choose furniture to place or drag a piece to move it."
             : draw ? snapping ? "Drag to draw. Green guides show alignment, parallel walls and right angles."
@@ -736,9 +769,10 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "kitchen-house" ? kitchenHouse : sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
+  const demo = sample === "bathroom" || sample === "bathroom-walk" ? bathroomPlan : sample === "bathroom-empty" ? bathroomHouse :
+    sample === "kitchen-house" ? kitchenHouse : sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
     sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" || sample === "record" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"} walkDemo={sample === "walk" || sample === "stairs" || sample === "record"}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"} walkDemo={sample === "walk" || sample === "stairs" || sample === "record" || sample === "bathroom-walk"}/>
 }

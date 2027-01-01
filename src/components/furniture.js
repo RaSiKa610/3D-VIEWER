@@ -1,4 +1,5 @@
 import { kitchen, kitchenOptions, moduleParts } from "./kitchen.js"
+import { bathroom, bathOptions, bathParts } from "./bathroom.js"
 
 // Dimensions are relative to a 1,000-unit drawing. All profiles stay inside
 // the same footprint used by the SVG editor and previously saved layouts.
@@ -45,6 +46,7 @@ function design(label, color, parts) {
 }
 
 export const catalog = {
+  ...bathroom,
   ...kitchen,
   sofa: design("Sofa", "#79ad99", couch(3)),
   armchair: design("Armchair", "#d99267", couch(1)),
@@ -108,7 +110,13 @@ export function itemDimensions(item) {
 }
 
 export function itemParts(item) {
+  if (catalog[item.kind].bathroom) return bathParts(item)
   return catalog[item.kind].kitchen ? moduleParts(item) : catalog[item.kind].parts
+}
+
+export function itemCategory(kind) {
+  const design = catalog[kind]
+  return design.bathroom ? "bathroom" : design.kitchen ? "kitchen" : "furniture"
 }
 
 export function itemScale(plan, item) {
@@ -130,7 +138,8 @@ export function placeItem(plan, item, point) {
 
 export function newItem(kind) {
   const design = catalog[kind]
-  const extra = design.kitchen ? kitchenOptions(design, { upper: kind === "stove" ? "hood" : "none" }) : {}
+  const extra = design.bathroom ? bathOptions({}) :
+    design.kitchen ? kitchenOptions(design, { upper: kind === "stove" ? "hood" : "none" }) : {}
   return { kind, scale: 100, rotation: 0, color: design.color, ...extra }
 }
 
@@ -142,7 +151,8 @@ export function readFurniture(items, plan, precise = false) {
         !Number.isInteger(rotation) || rotation < 0 || rotation >= 360 ||
         !(precise ? Number.isFinite(scale) : Number.isInteger(scale)) || scale < 25 || scale > 200 ||
         ![x, y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error("Invalid item.")
-    const extra = catalog[kind].kitchen ? kitchenOptions(catalog[kind], options) : {}
+    const extra = catalog[kind].bathroom ? bathOptions(options) :
+      catalog[kind].kitchen ? kitchenOptions(catalog[kind], options) : {}
     return placeItem(plan, { kind, color, scale, rotation, ...extra }, { x, y })
   })
 }

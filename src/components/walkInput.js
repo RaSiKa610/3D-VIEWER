@@ -27,6 +27,7 @@ export function walkInput(world, canvas, refresh, toggleDoor) {
     tick(now)
   }
   function press(event) {
+    if (event.target.closest?.("dialog")) return
     if (event.altKey || event.ctrlKey || event.metaKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return
     if (event.code === "KeyE") {
       if (!event.repeat) toggleDoor()

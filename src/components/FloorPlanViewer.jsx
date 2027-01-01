@@ -25,14 +25,14 @@ const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
 const GuidedTour = lazy(() => import("./GuidedTour.jsx"))
 
-function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot, tags, walkLabels, tour,
+function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot, tags, walkLabels, tour, capture,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
   lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, levels, travel, arrival, walkSite }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
-      <FloorPlanScene {...plan} tags={tags} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
+      <FloorPlanScene {...plan} capture={capture} tags={tags} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
         onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking} ceilingFinish={ceilingFinish}
         lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
         placement={placement} finishPlacement={finishPlacement} flights={flights} walkSite={walkSite}/>
@@ -45,7 +45,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
   )
 }
 
-function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting, ceilingFinish,
+function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting, ceilingFinish, capture,
   materials: styles, tags, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights, walkSite }) {
   const mountRef = useRef(null)
   const tagHost = useRef(null), projectTags = useRef(null)
@@ -174,6 +174,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         }
         stairViews?.update(camera)
         renderer.render(scene, placing ? topCamera : camera)
+        if (feed.ready) feed.recording?.present()
         placeTags()
       })
     }
@@ -264,6 +265,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       draw()
     }
     const canvas = renderer.domElement
+    const feed = { canvas, draw, ready: false, fade: 0 }
+    if (capture) capture.current = feed
     const down = event => { start = event }
     function pick(event) {
       if (!controls.enabled || inspectingIndex !== null || !start || start.button !== 0 || start.pointerId !== event.pointerId ||
@@ -298,8 +301,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       camera.fov = 75
       camera.updateProjectionMatrix()
       return {
-        canvas,
-        pose({ x, z, y = world.eye, heading, pitch } = world.player) {
+        canvas, feed,
+        pose({ x, z, y = world.eye, heading, pitch } = world.player, fade = 0) {
+          feed.ready = true
+          feed.fade = fade
           camera.position.set(x, y, z)
           camera.rotation.set(pitch, -heading, 0, "YXZ")
           draw()
@@ -311,6 +316,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
           draw()
         },
         stop() {
+          feed.ready = false
+          feed.fade = 0
           stairViews?.dispose()
           stairViews = null
           if (!update.current) return
@@ -349,6 +356,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     // ── Cleanup ───────────────────────────────────────────────────────────────
     return () => {
       bridge.current = null
+      feed.recording?.stop()
+      if (capture) capture.current = null
       projectTags.current = null
       landscape.current = null
       illuminate.current = null
@@ -373,7 +382,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         el.removeChild(renderer.domElement)
       }
     }
-  }, [imageWidth, imageHeight, bridge])
+  }, [imageWidth, imageHeight, bridge, capture])
 
   useEffect(() => {
     if (tags) projectTags.current?.(ceiling)

@@ -1,0 +1,25 @@
+.walk-recorder { display: flex; gap: 4px; align-items: center; position: absolute; top: 16px; left: 414px;
+  pointer-events: auto; color: white; font-size: 13px; font-weight: 700; }
+.walk-recorder.guided { left: 140px; }
+.walking .walk-recorder button, .walk-recorder span { height: 42px; padding: 0 10px; background: #181a1ef2;
+  border: 1px solid #ffffff38; border-radius: 10px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.walking .walk-recorder button:hover:enabled { background: #34363a; }
+.walking .walk-recorder button svg { color: #ff9162; }
+.walking .walk-recorder .record-stop { color: #ffb49c; border-color: #b85e45; }
+.walk-recorder span { font-variant-numeric: tabular-nums; }
+.walk-recorder span[class]::before { content: ""; border-radius: 50%; background: #ff574f; width: 8px; height: 8px; }
+.walk-recorder span.is-paused::before { background: #ffb54f; }
+.walk-review video { aspect-ratio: auto; max-height: 53dvh; object-fit: contain; }
+@media (max-width: 850px) {
+  .walk-recorder:not(.guided) { top: 68px; left: 140px; }
+}
+@media (max-width: 560px) {
+  .walk-recorder:not(.guided) { top: 116px; left: 16px; }
+  .walk-recorder.guided { left: 16px; top: 68px; }
+  .walking .walk-recorder button, .walk-recorder span { height: 36px; padding: 0 7px; gap: 4px; font-size: 12px; }
+  .walking .walk-help { display: none; }
+}
+@media (max-width: 365px) {
+  .walking .walk-recorder .record-stop svg { display: none; }
+  .walking .walk-recorder button, .walk-recorder span { padding-inline: 5px; }
+}

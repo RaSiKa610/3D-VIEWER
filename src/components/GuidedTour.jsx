@@ -57,24 +57,35 @@ export default function GuidedTour({ levels, active, imageWidth, imageHeight, sc
     if (!floorView || !bridge.current) return
     const current = bridge.current(floorView, scene => createStairViews(scene, flights, levels, plan, ceilingFinish))
     view.current = current
+    current.feed.tour = {
+      restart() {
+        // Wait for the first room's camera pose before capturing any frames.
+        current.feed.ready = false
+        jump(0, true)
+      },
+      pause: () => setPlaying(false),
+    }
     return () => {
+      current.feed.tour = null
       view.current = null
       current.stop()
     }
-  }, [floorView, bridge, flights, levels, plan, ceilingFinish])
+  }, [floorView, bridge, flights, levels, plan, ceilingFinish, jump])
 
   useEffect(() => {
     if (!stop || stop.floor !== active || !view.current) return
+    view.current.feed.recording?.pause(!playing)
     let frame, previous
     function paint() {
       const fraction = elapsed.current / stopDuration
       const point = tourPose(stop, fraction, reduced)
       position.current = point
-      view.current.pose(point)
       marker.current.setAttribute("transform", `translate(${point.x} ${point.z}) rotate(${point.heading * 180 / Math.PI})`)
       progress.current.style.transform = "scaleX(" + fraction + ")"
       const fade = Math.min(elapsed.current, last ? Infinity : stopDuration - elapsed.current)
-      veil.current.style.opacity = reduced || !playing ? 0 : Math.max(0, 1 - fade / 300)
+      const opacity = reduced || !playing ? 0 : Math.max(0, 1 - fade / 300)
+      veil.current.style.opacity = opacity
+      view.current.pose(point, opacity)
     }
     function tick(now) {
       if (previous != null) elapsed.current = Math.min(stopDuration, elapsed.current + Math.min(100, now - previous) * speed)
@@ -83,6 +94,7 @@ export default function GuidedTour({ levels, active, imageWidth, imageHeight, sc
       if (elapsed.current < stopDuration) frame = requestAnimationFrame(tick)
       else if (!last) jump(index + 1, true)
       else {
+        view.current.feed.recording?.stop()
         setPlaying(false)
         setFinished(true)
       }
@@ -94,6 +106,7 @@ export default function GuidedTour({ levels, active, imageWidth, imageHeight, sc
 
   useEffect(() => {
     function shortcut(e) {
+      if (e.target.closest?.("dialog")) return
       if (e.altKey || e.metaKey || e.ctrlKey || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return
       if (e.code === "ArrowRight" && !last) jump(index + 1, playing)
       else if (e.code === "ArrowLeft" && index) jump(index - 1, playing)

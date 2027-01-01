@@ -4,6 +4,7 @@ import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, Penci
   Footprints, House, Layers, Lightbulb, PaintRoller, Play, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import BuildingPreview from "../components/BuildingPreview"
+import WalkRecorder from "../components/WalkRecorder.jsx"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
 import FloorLightingPanel, { WalkLighting } from "../components/FloorLightingPanel"
@@ -189,7 +190,12 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
   const multi = plan === multiPlan
   const [walking, setWalking] = useState(walkDemo || tourDemo)
   const [touring, setTouring] = useState(tourDemo)
-  const exitWalk = useCallback(() => { setTouring(false); setWalking(false) }, [])
+  const capture = useRef(null)
+  const exitWalk = useCallback(() => {
+    capture.current?.recording?.stop()
+    setTouring(false)
+    setWalking(false)
+  }, [])
   const initial = useMemo(() => startBuilding(plan), [plan])
   const [history, dispatch] = useReducer(editBuilding, initial)
   const { levels, active, blueprint } = history
@@ -487,7 +493,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
           {stacked ? <BuildingPreview plan={plan} levels={levels} gap={landscaping ? 0 : exterior ? roofGap : gap}
               editor={landscaping ? yardEditor : null} facade={history.yard.facade}
               roomResults={roofRooms} roof={exterior ? history.roof : undefined}/>
-          : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+          : <FloorPlanViewer capture={capture} walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
             tour={touring ? { active, explore: point => { setArrival(point); setTouring(false) } } : null}
             tags={!editing && !inspecting && !preview ? tags : null} walkLabels={showNames ? labels : null}
             flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
@@ -601,6 +607,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
       <section className="plan-stage" aria-label="Floor plan workspace">
+        <WalkRecorder capture={capture} walking={walking} touring={touring}/>
         {walking && <>
           <button className="exit-walk" onClick={exitWalk}><Box/>{touring ? "Exit tour" : "Exit walk"}</button>
           {!touring && <WalkLighting lighting={lighting} change={changeLight}/>}
@@ -699,8 +706,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" || sample === "record" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"} walkDemo={sample === "walk" || sample === "stairs"}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"} walkDemo={sample === "walk" || sample === "stairs" || sample === "record"}/>
 }

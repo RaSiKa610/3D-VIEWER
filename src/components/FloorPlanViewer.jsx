@@ -137,7 +137,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     const materials = createPlanSurfaces(scene, floor, plan, 500 / Math.max(imageWidth, imageHeight))
     const furnishings = createFurnitureMeshes(scene)
     const fixtures = createOpeningMeshes(scene)
-    let stairs, previousFlights, lid
+    let stairs, previousFlights, lid, stairViews
     let pickups = [], inspectingIndex = null, inspectedScale
     let meshes, select, pickItem, pickSurface, start
     let pending = 0
@@ -150,6 +150,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
           scene.fog.near = distance + radius
           scene.fog.far = distance + radius * 5
         }
+        stairViews?.update(camera)
         renderer.render(scene, placing ? topCamera : camera)
       })
     }
@@ -265,7 +266,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // Borrow the renderer and camera for the duration of the walk. Keep the
     // orbit target and zoom ratio separate from the eye-level camera.
-    bridge.current = world => {
+    bridge.current = (world, buildViews) => {
+      stairViews = buildViews(scene)
       const offset = camera.position.clone().sub(controls.target).divideScalar(homeDistance)
       controls.enabled = false
       gridHelper.visible = false
@@ -273,7 +275,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       camera.fov = 75
       camera.updateProjectionMatrix()
       return {
-        canvas, scene,
+        canvas,
         pose({ x, z, y = world.eye, heading, pitch } = world.player) {
           camera.position.set(x, y, z)
           camera.rotation.set(pitch, -heading, 0, "YXZ")
@@ -286,6 +288,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
           draw()
         },
         stop() {
+          stairViews?.dispose()
+          stairViews = null
           if (!update.current) return
           controls.enabled = true
           gridHelper.visible = true

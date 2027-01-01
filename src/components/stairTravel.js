@@ -1,3 +1,4 @@
+import { Box3, Frustum, Matrix4, Vector3 } from "three"
 import { floorFlights, landing, stairConflict } from "./stairs.js"
 import { createWalkWorld } from "./walkWorld.js"
 import { planRooms } from "./planRooms.js"
@@ -50,21 +51,56 @@ export function prepareStairTravel(world, flight, levels, plan, scale) {
   if (!level) return { error: "Destination floor unavailable" }
   const error = stairConflict(stair, plan, levels, up ? destination - 1 : destination)
   if (error) return { error }
-  const result = planRooms(level.walls, plan)
   const flights = floorFlights(levels, destination, plan)
-  const target = createWalkWorld({ ...plan, ...level, rooms: result?.rooms, flights, scale })
+  const target = createWalkWorld({ ...plan, ...level, rooms: planRooms(level.walls, plan)?.rooms, flights, scale })
   if (!target?.arrive(stair)) return { error: "Landing blocked on Floor " + (destination + 1) }
-  return {
-    ...stairPath(world, flight, target),
-    show(scene, finish) {
-      const layer = createFloorLayer(scene, level, plan, result, flights, flight)
-      const lid = finish && finish !== "off"
-        ? createCeiling(floorCover(level.walls, result, plan), layer.rise, finish, flights.find(f => f.up)) : null
-      if (lid) layer.group.add(lid)
-      return () => {
-        disposeCover(lid)
-        layer.dispose()
+  return stairPath(world, flight, target)
+}
+
+// Only build a neighboring room when its stairwell enters the camera view.
+// Keep it for this walk on this level, so turning back needs no rebuild.
+export function createStairViews(scene, links, levels, plan, finish) {
+  if (!links?.length) return null
+  const frustum = new Frustum(), matrix = new Matrix4()
+  const views = links.filter(f => levels[f.destination]).map(flight => {
+    const { x, z, halfX, halfZ, up, rise, destination } = flight
+    const y = up ? rise : 0
+    const opening = new Box3(new Vector3(x - halfX, y, z - halfZ), new Vector3(x + halfX, y, z + halfZ))
+    // Include a small margin so the next room is ready at the edge of the screen.
+    opening.expandByScalar(Math.min(5, flight.width * 0.15))
+    let layer, lid
+    function build() {
+      const level = levels[destination]
+      const result = planRooms(level.walls, plan)
+      const flights = floorFlights(levels, destination, plan)
+      layer = createFloorLayer(scene, level, plan, result, flights, flight)
+      if (finish && finish !== "off") {
+        lid = createCeiling(floorCover(level.walls, result, plan), layer.rise, finish, flights.find(f => f.up))
+        if (lid) layer.group.add(lid)
       }
+      // The active floor owns the shadow maps. Looking around should never
+      // change its lighting or add extra shadow passes.
+      layer.group.traverse(object => { object.castShadow = false })
+    }
+    return {
+      update(eye) {
+        // Once the camera crosses the opening the destination surrounds it.
+        const visible = (up ? eye >= y - 1 : eye <= y + 1) || frustum.intersectsBox(opening)
+        if (visible && !layer) build()
+        if (layer) layer.group.visible = visible
+      },
+      dispose() {
+        disposeCover(lid)
+        layer?.dispose()
+      },
+    }
+  })
+  return {
+    update(camera) {
+      camera.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      for (const view of views) view.update(camera.position.y)
     },
+    dispose() { for (const view of views) view.dispose() },
   }
 }

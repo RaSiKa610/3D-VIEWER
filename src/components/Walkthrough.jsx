@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, RotateCcw } from "lucide-react"
 import { createWalkWorld } from "./walkWorld"
 import { walkInput } from "./walkInput"
-import { prepareStairTravel } from "./stairTravel"
+import { createStairViews, prepareStairTravel } from "./stairTravel"
 import "./walkthrough.css"
 
 const pad = [
@@ -19,12 +19,14 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
   // Lighting edits replace the levels array but must not reset the walk.
   const prepare = useEffectEvent(flight =>
     prepareStairTravel(world, flight, levels, { imageWidth, imageHeight }, scale))
+  const buildViews = useEffectEvent(scene =>
+    createStairViews(scene, flights, levels, { imageWidth, imageHeight }, ceilingFinish))
   useEffect(() => {
     if (!world || !bridge.current) return
-    const view = bridge.current(world)
+    const view = bridge.current(world, scene => buildViews(scene))
     const { player } = world
     const panel = hud.current, status = notice.current
-    let timer, frame, removeFloor
+    let timer, frame
     function message(text) {
       clearTimeout(timer)
       notice.current.textContent = text
@@ -51,7 +53,6 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
       if (path.error) return message(path.error)
       const finish = () => travel(path.end, flight.destination)
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return finish()
-      removeFloor = path.show(view.scene, ceilingFinish)
       input.dispose()
       controller.current = null
       action.current.hidden = true
@@ -103,7 +104,6 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     return () => {
       clearTimeout(timer)
       if (frame != null) cancelAnimationFrame(frame)
-      removeFloor?.()
       panel.classList.remove("on-stairs")
       status.textContent = ""
       controller.current = null

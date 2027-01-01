@@ -43,6 +43,8 @@ function profile(radius, rows) {
 
 const bevel = [[-0.5, 0.98, 0.97], [-0.4, 1, 1], [0.4, 1, 1], [0.5, 0.98, 0.97]]
 const shapes = {
+  shade: () => new THREE.CylinderGeometry(0.34,0.5,1,24),
+  rug: () => new THREE.BoxGeometry(1,1,1),
   basin: () => profile(0.42, [
     [-0.5,0.68,0.62], [-0.44,0.76,0.72], [0.36,0.99,0.99], [0.46,1,1],
     [0.5,0.98,0.98], [0.5,0.88,0.83], [0.44,0.86,0.8], [-0.12,0.75,0.66], [-0.24,0.7,0.61],
@@ -117,6 +119,8 @@ function weave(x, y) {
 export function createFurnitureMeshes(scene) {
   const batches = new Map()
   const fabric = new THREE.MeshStandardMaterial({ roughness: 0.96 })
+  // Match the room finish's depth offset so thin rugs stay above it at oblique angles.
+  let rug
   const metal = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.24 })
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.58 })
   const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.24, depthWrite: false, roughness: 0.16 })
@@ -136,8 +140,15 @@ export function createFurnitureMeshes(scene) {
       fabric.map = texture(64, weave)
       fabric.map.repeat.set(2, 2)
     }
-    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(8, count * 2))
-    mesh.castShadow = mesh.receiveShadow = shape !== "glass"
+    if (shape === "rug" && !rug) {
+      rug = fabric.clone()
+      rug.polygonOffset = true
+      rug.polygonOffsetFactor = -1
+      rug.polygonOffsetUnits = -2
+    }
+    const mesh = new THREE.InstancedMesh(geometry, shape === "rug" ? rug : material, Math.max(8, count * 2))
+    mesh.receiveShadow = shape !== "glass"
+    mesh.castShadow = mesh.receiveShadow && shape !== "rug"
     scene.add(mesh)
     batches.set(shape, mesh)
     return mesh
@@ -186,6 +197,7 @@ export function createFurnitureMeshes(scene) {
       glass.dispose()
       metal.dispose()
       fabric.dispose()
+      rug?.dispose()
     },
   }
 }

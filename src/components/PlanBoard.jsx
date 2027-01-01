@@ -5,7 +5,7 @@ import { Maximize, Minus, Plus } from "lucide-react"
 import { dragWall, endpoint, snapPoint, wallLength, wallLimit } from "./floorEditing"
 import { moveGuides, pointGuides, wallReferences } from "./wallGuides"
 import { placement } from "./kitchenLayout"
-import { FurnitureSymbol } from "./Furniture.jsx"
+import { FurnitureLayer, FurnitureSymbol } from "./Furniture.jsx"
 import { dimension } from "./planMeasurements"
 import SurfaceDrawing from "./SurfaceDrawing"
 import OpeningSymbol from "./OpeningSymbol"
@@ -318,8 +318,7 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
           )
         })}
         <g pointerEvents={draw || measuring || materials ? "none" : undefined} opacity={measuring || materials ? 0.42 : 1}>
-          {items.map((item, index) => <FurnitureSymbol key={index} item={item} index={index}
-            selected={furniture.active === index} plan={plan}/>)}
+          <FurnitureLayer items={items} plan={plan} active={furniture.active}/>
           {ghost && ghost.pieces.map((item,i) => <FurnitureSymbol key={"ghost"+i} item={item}
             plan={plan} preview={ghost.error ? "#ff645c" : ghost.snapped ? "#49ff9e" : "#ffffff"}/>)}
         </g>

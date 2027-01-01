@@ -152,6 +152,13 @@
 .item-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
 .furnishings .item-grid button { flex-direction: column; padding: 9px 2px; gap: 6px; font-size: 12px; }
 .item-grid svg { width: 68px; height: 32px; }
+.interior-pieces svg { height: 50px; width: min(85%, 90px); }
+.floor-editor .furnishings .furnishing-types { display: grid; grid-template-columns: 0.8fr 1fr 1.15fr; gap: 4px; }
+.floor-editor .furnishings .furnishing-types button { font-size: 11px; padding-inline: 1px; }
+.piece-finishes { display: flex; gap: 8px; }
+.furnishings .piece-finishes label { display: flex; flex: 1; align-items: center; justify-content: space-between;
+  font-size: 12px; border-radius: 8px; padding: 5px 8px; background: #23252a; }
+.piece-finishes input { width: 34px; height: 26px; background: transparent; border: 0; cursor: pointer; }
 .furnishings .toggle-row button { min-height: 36px; padding: 5px 3px; font-size: 12px; }
 .furnishings .remove-wall { color: #ffa784; }
 .floor-editor button.inspect-piece { justify-content: center; color: #ffad81; }

@@ -74,6 +74,7 @@ function FloorPlanUpload() {
       <div className="import-note">For a building, start with the ground floor. Add more blueprints under Floors in the editor.</div>
       {!loading && <div className="floor-samples">
         <Link className="secondary-btn" to="/floor-view?sample=furnished"><DraftingCompass/>Try furnished plan</Link>
+        <Link className="secondary-btn" to="/floor-view?sample=interiors">Bedroom & living room</Link>
         <Link className="secondary-btn" to="/floor-view?sample=kitchen"><CookingPot/>Try kitchen</Link>
         <Link className="secondary-btn" to="/floor-view?sample=bathroom"><Bath/>Try bathroom</Link>
         <button className="secondary-btn" onClick={() => saved.current.click()}>Open saved plan</button>

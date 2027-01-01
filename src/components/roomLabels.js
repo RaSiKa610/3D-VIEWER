@@ -18,8 +18,8 @@ export function readRoomNames(points) {
 function suggestion(kinds, index) {
   for (const kind of kinds) if (Object.hasOwn(bathroom, kind) && !["towels","linen"].includes(kind)) return "Bathroom"
   for (const kind of kinds) if (Object.hasOwn(kitchen, kind)) return "Kitchen"
-  if (kinds.has("bed")) return "Bedroom"
-  if (kinds.has("sofa")) return "Living Room"
+  if (kinds.has("bed") || kinds.has("queen") || kinds.has("single")) return "Bedroom"
+  if (kinds.has("sofa") || kinds.has("lounge") || kinds.has("media")) return "Living Room"
   if (kinds.has("desk")) return "Office"
   if (kinds.has("table")) return "Dining Room"
   return "Room " + (index + 1)

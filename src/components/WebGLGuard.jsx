@@ -1,6 +1,6 @@
 import { Component, createRef } from "react"
 import { canRender3D, watchGraphics } from "./webgl"
-import { FurnitureSymbol } from "./Furniture.jsx"
+import { FurnitureLayer } from "./Furniture.jsx"
 import SurfaceDrawing from "./SurfaceDrawing"
 import { wallDashes, wallOpenings } from "./wallOpenings"
 
@@ -20,7 +20,7 @@ function PlanDrawing({ walls, imageWidth, imageHeight, furniture = [], materials
           strokeWidth={Math.max(wall.thickness || 0, 0.003) * scale}
         />
       ))}
-      {furniture.map((item, i) => <FurnitureSymbol key={i} item={item} plan={{ imageWidth, imageHeight }}/>)}
+      <FurnitureLayer items={furniture} plan={{ imageWidth, imageHeight }}/>
     </svg>
   )
 }

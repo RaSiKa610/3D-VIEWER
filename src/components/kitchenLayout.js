@@ -1,7 +1,8 @@
-import { angleOf, catalog, itemDimensions, itemLimit, itemScale, newItem, placeItem } from "./furniture.js"
+import { angleOf, catalog, itemCategory, itemDimensions, itemLimit, itemScale, newItem, placeItem } from "./furniture.js"
 import { wallOpenings } from "./wallOpenings.js"
 import { typicalWallHeight } from "./planGeometry.js"
 import { bathLayouts } from "./bathroom.js"
+import { bedroomSets, livingSets } from "./interiors.js"
 
 // A layout is a placement template only. Store ordinary, independently
 // editable items in one history entry so undo removes the entire run.
@@ -19,6 +20,9 @@ export const layouts = {
   ] },
   island: { label: "With island", width: 200, depth: 135, pieces: [...row, ["island", 100, 112.5, 180]] },
 }
+
+export const roomLayouts = { kitchen: layouts, bathroom: bathLayouts, bedroom: bedroomSets, living: livingSets }
+export const allLayouts = { ...layouts, ...bathLayouts, ...bedroomSets, ...livingSets }
 
 export function moduleScale(plan, walls, calibration) {
   const size = Math.max(plan.imageWidth, plan.imageHeight)
@@ -71,7 +75,8 @@ function obstacles(plan, walls, items, skip, flights) {
     }
   }
   items.forEach((item,i) => {
-    if (i !== skip) blocks.push({ ...bounds(item,plan), neighbor: catalog[item.kind].kitchen || catalog[item.kind].bathroom })
+    if (i !== skip) blocks.push({ ...bounds(item,plan), furniture: true, rug: item.kind === "rug",
+      neighbor: item.kind !== "rug" && itemCategory(item.kind) !== "furniture" })
   })
   for (const f of flights) blocks.push(rect(f.x/f.unit, f.z/f.unit, 2*f.halfX/f.unit, 2*f.halfZ/f.unit))
   return blocks
@@ -104,14 +109,15 @@ function align(a, blocks, tolerance) {
 }
 
 export function placement(tool, point, { plan, walls, items, flights = [], tolerance = 0 }, skip = -1) {
-  const layout = tool.preset ?? layouts[tool.layout] ?? bathLayouts[tool.layout]
-  if (!layout && !catalog[tool.kind].kitchen && !catalog[tool.kind].bathroom) return { pieces: [placeItem(plan,tool,point)] }
+  const layout = tool.preset ?? allLayouts[tool.layout]
+  if (!layout && itemCategory(tool.kind) === "furniture") return { pieces: [placeItem(plan,tool,point)] }
   const { imageWidth: w, imageHeight: h } = plan
   const size = Math.max(w,h), unit = size * tool.scale / 100000
   const box = layout ? rect(point.x*w, point.y*h, layout.width*unit, layout.depth*unit, angleOf(tool))
     : bounds({ ...tool, ...point }, plan)
   const blocks = obstacles(plan, walls, items, skip, flights)
-  const [dx,dy] = tolerance && tool.rotation % 90 === 0 ? align(box, blocks, tolerance) : [0,0]
+  const targets = tool.kind === "rug" ? blocks.filter(b => b.wall) : blocks
+  const [dx,dy] = tolerance && tool.rotation % 90 === 0 ? align(box, targets, tolerance) : [0,0]
   const x = box.x + Math.max(-box.left, Math.min(w-box.right,dx))
   const y = box.y + Math.max(-box.top, Math.min(h-box.bottom,dy))
   function transform(item, u, v) {
@@ -136,7 +142,8 @@ export function placement(tool, point, { plan, walls, items, flights = [], toler
     if (b.left < -1e-6 || b.right > w+1e-6 || b.top < -1e-6 || b.bottom > h+1e-6 ||
         (tool.layout && itemScale(plan,p) < unit - 1e-6)) error = "Layout too large. Reduce the size."
     else {
-      const hit = blocks.find(other => overlaps(b,other))
+      // Rugs can lie under furniture, but never cross walls, stairs or another rug.
+      const hit = blocks.find(other => (!other.furniture || other.rug === (p.kind === "rug")) && overlaps(b,other))
       if (hit) error = hit.door ? "Leave the doorway clear." : hit.wall ? "Move clear of the wall." : "Choose an empty spot."
     }
   }

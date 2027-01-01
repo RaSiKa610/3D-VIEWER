@@ -1,6 +1,7 @@
 import { useRef } from "react"
 import { Copy, Lightbulb, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
 import { hasLamp } from "./floorLighting"
+import { mountedKind } from "./decor"
 import { catalog, itemCategory, itemDimensions, itemParts, itemLimit, itemScale, newItem } from "./furniture"
 import { upperLabels, worktops } from "./kitchen"
 import { bathStyles, hardware } from "./bathroom"
@@ -42,7 +43,7 @@ export function FurnitureLayer({ items, plan, active }) {
 export function FurnitureSymbol({ item, plan, index, selected, preview }) {
   return (
     <g data-item={index} pointerEvents={preview ? "none" : undefined}
-      transform={`translate(${item.x * plan.imageWidth} ${item.y * plan.imageHeight}) rotate(${item.rotation}) scale(${itemScale(plan, item)})`}>
+      transform={`translate(${item.x * plan.imageWidth} ${item.y * plan.imageHeight}) rotate(${item.fit ? item.fit.angle*180/Math.PI : item.rotation}) scale(${itemScale(plan, item)})`}>
       <title>{catalog[item.kind].label}</title>
       <Footprint item={item} selected={selected} preview={preview}/>
     </g>
@@ -138,7 +139,12 @@ function BathSettings({ item, update, decorate }) {
   </>
 }
 
-const categories = { furniture: "Basics", bedroom: "Bedroom", living: "Living room" }
+const categories = { furniture: "Basics", bedroom: "Bedroom", living: "Living room", decor:"Decor" }
+
+function mountTip(kind) {
+  return mountedKind(kind) === "window" ? "Tap beside a window to fit the curtains." :
+    "Tap near the wall face you want to decorate."
+}
 
 function InteriorSettings({ item, update, coordinate }) {
   const parts = catalog[item.kind].parts
@@ -186,6 +192,8 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
   const item = items[active]
   const full = items.length >= itemLimit
   const interior = category === "bedroom" || category === "living"
+  const decor = category === "decor"
+  const mounted = mountedKind(item?.kind)
   const size = category === "furniture" ? 100 : moduleScale(plan, walls, scale)
   const preset = placing?.preset
   const layout = preset ?? roomLayouts[category]?.[placing?.layout]
@@ -218,18 +226,26 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         {hasLamp(item) && <button disabled={!lampLinked && lightFull} onClick={() => linkLamp(active)}>
           <Lightbulb/>{lampLinked ? "Lamp settings" : lightFull ? "Six lights in use" : "Turn on lamp"}
         </button>}
-        {scale && <FurnitureDimensions key={active + scale.unit} {...{ plan, item, scale }}
+        {scale && !mounted && <FurnitureDimensions key={active + scale.unit} {...{ plan, item, scale }}
           resize={scale => change({ ...item, scale })}/>}
         <div onPointerDown={() => { drag.current = Symbol() }} onPointerUp={() => { drag.current = null }}
           onPointerCancel={() => { drag.current = null }}>
-          <DisplaySlider label="Size" min={25} max={200} value={Math.round(item.scale)} onChange={scale => update({ scale })}/>
+          {mounted === "window" ? <DisplaySlider label="Curtain opening" min={0} max={100} value={item.open}
+            onChange={open => update({ open })}/> :
+            <DisplaySlider label="Size" min={25} max={200} value={Math.round(item.scale)} onChange={scale => update({ scale })}/>}
+          {mounted === "wall" && <DisplaySlider label="Hanging height" min={0} max={100} value={item.elevation}
+            onChange={elevation => update({ elevation })}/>}
           {modular && <DisplaySlider label="Unit width" min={60} max={160} value={item.span} onChange={span => update({ span })}/>}
-          <DisplaySlider label="Rotation" max={359} unit="°" value={item.rotation} onChange={rotation => update({ rotation })}/>
+          {!mounted && <DisplaySlider label="Rotation" max={359} unit="°" value={item.rotation} onChange={rotation => update({ rotation })}/>}
         </div>
-        <div className="toggle-row">
+        {!mounted && <div className="toggle-row">
           <button aria-label="Rotate left 90 degrees" onClick={() => update({ rotation: (item.rotation + 270) % 360 })}><RotateCcw/>90°</button>
           <button aria-label="Rotate right 90 degrees" onClick={() => update({ rotation: (item.rotation + 90) % 360 })}><RotateCw/>90°</button>
-        </div>
+        </div>}
+        {mounted === "window" && <div className="toggle-row">
+          <button aria-pressed={item.open === 0} onClick={() => update({open:0})}>Close curtains</button>
+          <button aria-pressed={item.open === 100} onClick={() => update({open:100})}>Open curtains</button>
+        </div>}
         <div className="item-colors" role="group" aria-label="Furniture color">
           {(modular ? ["#538076", "#d1a26d", "#38475d", "#ece3d4", "#ac6247", "#383737"] : colors).map(color => <button key={color} style={{ "--chip": color }} aria-label={"Use color " + color}
             aria-pressed={item.color === color} onClick={() => update({ color })}/>)}
@@ -237,39 +253,42 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         </div>
         {modular && <KitchenSettings item={item} update={update} applyFinish={applyFinish}/>}
         {bathroom && <BathSettings {...{ item, update, decorate }}/>}
-        {interior && <InteriorSettings {...{ item, update, coordinate }}/>}
+        {(interior || decor) && <InteriorSettings {...{ item, update, coordinate }}/>}
+        {item.kind === "mirror" && <p>Decorative glass with a simulated reflection.</p>}
         <div className="toggle-row">
           <button disabled={full} onClick={() => onPlace(item)}><Copy/>Duplicate</button>
           <button className="remove-wall" onClick={remove}><Trash2/>Delete</button>
         </div>
-        <p>{editing ? "Drag to move. Press R to rotate." : "Switch to Edit 2D to move this item."}</p>
+        <p>{editing ? mounted ? "Drag to another " + mounted + " to reposition." : "Drag to move. Press R to rotate." : "Switch to Edit 2D to move this item."}</p>
       </> : <>
         <p role="status">{full ? "Furniture limit reached. Delete an item to add another." :
           layout ? layout.label + " · " + dimension((sideways ? layout.depth : layout.width)*unit,scale) + " × " +
             dimension((sideways ? layout.width : layout.depth)*unit,scale) + ". Tap the plan to place " +
             layout.pieces.length + (interior ? " pieces." : layout.pieces.length === 1 ? " unit." : " units.") :
+          mountedKind(placing?.kind) ? mountTip(placing.kind) :
           placing ? "Tap the plan to place the " + catalog[placing.kind].label.toLowerCase() + "." :
+          decor ? "Hang art or mirrors on a wall, fit curtains to a window, or place plants and vases on the floor." :
           bathroom ? "Choose a layout or fixture. Select a placed fixture to style the room." :
           interior ? "Choose a set or a piece. Select placed furniture to change its finishes." :
           modular ? "Choose a layout or a single unit. Select any counter to customize what goes above it." :
           "Choose a piece, then tap the 2D plan to place it."}</p>
-        {category !== "furniture" && placing && <>
+        {category !== "furniture" && placing && mountedKind(placing.kind) !== "window" && <>
           {preset && <PresetPreview preset={preset} plan={plan} rotation={placing.rotation}/>}
           {preset && <p>{preset.adjusted ? "Scaled to fit the editor’s size limits. Check dimensions before placing."
             : preset.measured ? "100% preserves the original measurements."
             : "Size estimated from the plans. Check the preview before placing."}</p>}
           {(!preset || preset.min < preset.max) && <DisplaySlider label="Size" min={preset?.min ?? 25} max={preset?.max ?? 200}
             value={Math.round(placing.scale)} onChange={scale => onPlace({ ...placing, scale })}/>}
-          <button className="inspect-piece" onClick={() => onPlace({ ...placing, rotation: (placing.rotation + 90) % 360 })}>
+          {!mountedKind(placing.kind) && <button className="inspect-piece" onClick={() => onPlace({ ...placing, rotation: (placing.rotation + 90) % 360 })}>
             <RotateCw/>Rotate 90° · {placing.rotation}°
-          </button>
+          </button>}
         </>}
-        {category !== "furniture" && !preset && <LayoutPicker {...{ items, placing, onPlace, size, category }}/>}
-        {!preset && <div className={interior ? "item-grid interior-pieces" : "item-grid"}>
+        {roomLayouts[category] && !preset && <LayoutPicker {...{ items, placing, onPlace, size, category }}/>}
+        {!preset && <div className={interior || decor ? "item-grid interior-pieces" : "item-grid"}>
           {Object.entries(catalog).filter(([kind]) => itemCategory(kind) === category).map(([kind, design]) => (
             <button key={kind} disabled={full} aria-pressed={placing?.kind === kind}
               onClick={() => onPlace(placing?.kind === kind ? null : { ...newItem(kind), scale: size })}>
-              {interior ? <PieceIcon kind={kind}/> : <svg aria-hidden="true" viewBox={`${-design.width / 2 - 3} ${-design.depth / 2 - 3} ${design.width + 6} ${design.depth + 6}`}>
+              {interior || decor ? <PieceIcon kind={kind}/> : <svg aria-hidden="true" viewBox={`${-design.width / 2 - 3} ${-design.depth / 2 - 3} ${design.width + 6} ${design.depth + 6}`}>
                 <Footprint item={newItem(kind)}/>
               </svg>}
               {design.label}

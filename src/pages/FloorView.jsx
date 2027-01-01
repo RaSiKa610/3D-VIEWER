@@ -18,6 +18,7 @@ import { FurniturePanel } from "../components/Furniture.jsx"
 import { catalog, itemCategory, itemLimit, newItem, placeItem, sampleFurniture } from "../components/furniture"
 import { bathStyles, styleBathroom } from "../components/bathroom"
 import { coordinateRoom } from "../components/interiors"
+import { fitDecor, mountedKind } from "../components/decor"
 import { kitchenTool, allLayouts, placement } from "../components/kitchenLayout"
 import DisplaySlider from "../components/DisplaySlider"
 import { MeasurePanel, WallPicker } from "../components/FloorMeasures.jsx"
@@ -252,9 +253,29 @@ const eveningHouse = {
   ] }),
 }
 
+const decorHouse = {
+  ...interiorsHouse,
+  furniture: [
+    ...interiorsHouse.furniture.map(piece => ["lounge","ottoman"].includes(piece.kind)
+      ? { ...piece,y:piece.y+20/700 } : piece),
+    ...[
+      ["curtains",0,0.5,1], ["curtains",2,0.5,1], ["landscapeArt",1,0.51,1],
+      ["mirror",7,0.79,1], ["arches",6,0.82,1], ["mirror",7,0.22,-1],
+    ].map(([kind,wall,t,side]) => fitDecor({ ...newItem(kind),scale:160,
+      ...(kind === "landscapeArt" && {elevation:73}) },interiorsHouse,interiorsHouse.walls,{wall,t,side})),
+    ...[["treePot",496,151],["snakePlant",593,300],["floorVase",848,282]]
+      .map(([kind,x,y]) => ({ ...newItem(kind), x:x/1000, y:y/700, scale:160 })),
+  ],
+}
+const decorViews = {
+  living:{ x:157,z:183,heading:0.025,pitch:-0.2 },
+  bedroom:{ x:353,z:174,heading:0.1,pitch:-0.15 },
+}
+
 function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const evening = plan === eveningHouse
-  const interiorDemo = plan === interiorsHouse || evening
+  const decorated = plan === decorHouse
+  const interiorDemo = plan === interiorsHouse || evening || decorated
   const bathDemo = plan === bathroomPlan || plan === bathroomHouse
   const kitchenDemo = plan === kitchenPlan || plan === kitchenRoom || plan === kitchenHouse
   const showOpenings = plan === openingPlan && !walkDemo
@@ -273,7 +294,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const [overview, setOverview] = useState(plan === buildingPlan)
   const [gap, setGap] = useState(55)
   const [roofGap, setRoofGap] = useState(0)
-  const [arrival, setArrival] = useState(interiorDemo && walkDemo ? (evening ? eveningViews : roomViews)[collection] :
+  const [arrival, setArrival] = useState(interiorDemo && walkDemo ? (decorated ? decorViews : evening ? eveningViews : roomViews)[collection] :
     plan === bathroomPlan && walkDemo ? bathView : null)
   const below = levels[active - 1]?.stair, lowerWalls = levels[active - 1]?.walls
   const flights = useMemo(() => linkedFlights(plan, active, below, lowerWalls, history.stair, history.walls),
@@ -285,7 +306,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const [selected, setSelected] = useState(showOpenings || multi ? 5 : null)
   const [pickedSlot, setPickedSlot] = useState(multi ? 1 : null)
   const scale = history.calibration
-  const [panel, setPanel] = useState(evening ? "lights" : interiorDemo ? collection : bathDemo ? "bathroom" : kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
+  const [panel, setPanel] = useState(decorated ? "decor" : evening ? "lights" : interiorDemo ? collection : bathDemo ? "bathroom" : kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
     plan.surfaces ? "materials" : scale ? "measure" : initial.furniture.length ? "furniture" : "walls")
   const exterior = (panel === "roof" || panel === "yard") && !walking && !editing
   const landscaping = exterior && panel === "yard"
@@ -331,7 +352,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const [pickedRoom, setPickedRoom] = useState(0)
   const bathroom = panel === "bathroom"
   const interior = panel === "bedroom" || panel === "living"
-  const furnishing = panel === "furniture" || interior
+  const furnishing = panel === "furniture" || interior || panel === "decor"
   const needRooms = interior || bathroom || naming || showNames || walking || lightingPanel || detect || painting || !!surfaces.floor || surfaces.rooms.length > 0
   const result = useMemo(() => roofRooms ? roofRooms[active] : needRooms ? planRooms(history.walls, plan) : null,
     [roofRooms, active, needRooms, history.walls, plan])
@@ -402,7 +423,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     if (index === null) setInspecting(false)
     const piece = history.furniture[index]
     setPanel(current => category ?? (piece ? itemCategory(piece.kind)
-      : ["kitchen","bathroom","bedroom","living"].includes(current) ? current : "furniture"))
+      : ["kitchen","bathroom","bedroom","living","decor"].includes(current) ? current : "furniture"))
     setSelected(null)
     setDraw(false)
     setPlacing(null)
@@ -480,13 +501,16 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
       dispatch(edit)
     }
   }
-  const warning = (modular || bathroom || interior) && items[activeItem] && !itemPreview
+  const warning = (modular || bathroom || interior || panel === "decor") && items[activeItem] && !itemPreview
     ? placement(items[activeItem], items[activeItem], { plan, walls, items, flights }, activeItem).error : null
 
   const changeItem = useCallback((item, gesture) => {
-    const next = placeItem(plan, item, item)
+    const next = item.anchor ? fitDecor(item,plan,history.walls) : placeItem(plan, item, item)
+    if (!next) return
+    if (item.anchor && item.scale !== history.furniture[activeItem]?.scale &&
+        placement(next,next,{ plan,walls:history.walls,items:history.furniture },activeItem).error) return
     dispatch({ furniture: history.furniture.map((piece, i) => i === activeItem ? next : piece), gesture })
-  }, [activeItem, history.furniture, plan])
+  }, [activeItem, history.furniture, history.walls, plan])
 
   const removeItem = useCallback(() => {
     dispatch({ furniture: history.furniture.filter((_, i) => i !== activeItem) })
@@ -561,6 +585,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
         return removeItem()
       } else if (key === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && (placing || activeItem !== null)) {
         const item = placing ?? history.furniture[activeItem]
+        if (mountedKind(item.kind)) return
         const rotated = { ...item, rotation: (item.rotation + 90) % 360 }
         if (placing) setPlacing(rotated)
         else changeItem(rotated)
@@ -589,7 +614,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(evening && lightingPanel && !active ? eveningViews[collection] :
+    setArrival(decorated && panel === "decor" && !active ? decorViews[collection] :
+      evening && lightingPanel && !active ? eveningViews[collection] :
       interiorDemo && interior && !active ? roomViews[panel] :
       (bathDemo || interiorDemo) && bathroom && !active ? bathView : null)
     setEditing(false)
@@ -813,6 +839,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
             : measuring ? scale ? "Select a wall to check its length. Switch to Walls to edit."
             : "Select a wall and enter its known length to set the scale."
             : placing?.preset ? "Tap a clear spot to add your kitchen · R to rotate · Esc to cancel"
+            : mountedKind(placing?.kind) ? "Tap beside a " + mountedKind(placing.kind) + " · Esc to cancel"
+            : !placing && items[activeItem]?.anchor ? "Drag to reposition · Delete to remove"
             : placing ? "Place " + (placing.layout ? allLayouts[placing.layout].label + (modular ? " kitchen" : "") : catalog[placing.kind].label.toLowerCase()) + " · R to rotate · Esc to cancel"
             : activeItem !== null ? "Drag to move · R to rotate · Delete to remove"
             : bathroom ? "Choose a fixture or layout. Orange arrows show the front."
@@ -833,7 +861,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = ["evening","evening-walk","evening-bedroom"].includes(sample) ? eveningHouse :
+  const demo = ["decor","decor-living","decor-bedroom"].includes(sample) ? decorHouse :
+    ["evening","evening-walk","evening-bedroom"].includes(sample) ? eveningHouse :
     ["interiors","bedroom","living"].includes(sample) ? interiorsHouse :
     sample === "bathroom" || sample === "bathroom-walk" ? bathroomPlan : sample === "bathroom-empty" ? bathroomHouse :
     sample === "kitchen-house" ? kitchenHouse : sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
@@ -841,6 +870,6 @@ export default function FloorView() {
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
   return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"}
-    collection={sample === "living" || sample === "evening" || sample === "evening-walk" ? "living" : "bedroom"}
-    walkDemo={["walk","stairs","record","bathroom-walk","bedroom","living","evening-walk","evening-bedroom"].includes(sample)}/>
+    collection={["living","evening","evening-walk","decor","decor-living"].includes(sample) ? "living" : "bedroom"}
+    walkDemo={["walk","stairs","record","bathroom-walk","bedroom","living","evening-walk","evening-bedroom","decor-living","decor-bedroom"].includes(sample)}/>
 }

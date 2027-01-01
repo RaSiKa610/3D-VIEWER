@@ -45,7 +45,7 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
   for (const b of boxes) {
     if (b.y - b.height / 2 < eye) obstacles.push(obstacle(b.x, b.z, b.angle, b.length, b.thickness))
   }
-  const footprints = furniture.filter(item => item.kind !== "rug").map(item => {
+  const footprints = furniture.filter(item => item.kind !== "rug" && !item.anchor).map(item => {
     const size = itemScale(plan, item) * unit, design = itemDimensions(item)
     return obstacle(item.x * width, item.y * depth, -angleOf(item), size * design.width, size * design.depth)
   })

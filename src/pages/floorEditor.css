@@ -157,7 +157,7 @@
 .furnishings .item-grid button { flex-direction: column; padding: 9px 2px; gap: 6px; font-size: 12px; }
 .item-grid svg { width: 68px; height: 32px; }
 .interior-pieces svg { height: 50px; width: min(85%, 90px); }
-.floor-editor .furnishings .furnishing-types { display: grid; grid-template-columns: 0.8fr 1fr 1.15fr; gap: 4px; }
+.floor-editor .furnishings .furnishing-types { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
 .floor-editor .furnishings .furnishing-types button { font-size: 11px; padding-inline: 1px; }
 .piece-finishes { display: flex; gap: 8px; }
 .furnishings .piece-finishes label { display: flex; flex: 1; align-items: center; justify-content: space-between;

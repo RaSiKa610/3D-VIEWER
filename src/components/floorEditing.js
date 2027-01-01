@@ -89,6 +89,11 @@ export function startHistory(walls, furniture = [], calibration = null, outlines
 
 export { editBuilding as editHistory } from "./building.js"
 
+// Rebuild fitted dimensions from the wall instead of trusting cached geometry.
+function planJSON(key,value) {
+  return key === "fit" ? undefined : value
+}
+
 export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.calibration ?? null,
   outlines = plan.outlines ?? [], surfaces = plan.surfaces ?? plainPlan, lighting = plan.lighting ?? defaultLighting,
   roomNames = plan.roomNames ?? []) {
@@ -107,7 +112,7 @@ export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.ca
   if (roomNames.length) data.roomNames = roomNames
   if (outlines.length) data.outlines = outlines
   if (precise || furniture.length) data.furniture = furniture
-  return new Blob([JSON.stringify(data)], { type: "application/json" })
+  return new Blob([JSON.stringify(data,planJSON)], { type: "application/json" })
 }
 
 export function saveBuilding(plan, state) {
@@ -118,7 +123,7 @@ export function saveBuilding(plan, state) {
   const { imageWidth, imageHeight } = plan
   const data = { type: "bluaxoon-floor", version: yard ? 9 : roof ? 8 : 7, imageWidth, imageHeight, calibration, active, roof, yard,
     levels: levels.map(floorData) }
-  return new Blob([JSON.stringify(data)], { type: "application/json" })
+  return new Blob([JSON.stringify(data,planJSON)], { type: "application/json" })
 }
 
 const levelBytes = 2 * 1024 * 1024
@@ -176,7 +181,6 @@ function readLevel(data) {
       return points.map(({ x, y }) => ({ x, y }))
     })
   }
-  plan.furniture = version >= 2 ? readFurniture(furniture, plan, version >= 3) : []
   let count = 0
   plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening, openings, finish }) => {
     const wall = { x1, x2, y1, y2, thickness, height }
@@ -188,6 +192,7 @@ function readLevel(data) {
     if (count > openingLimit) throw new Error()
     return withOpenings(wall, list)
   })
+  plan.furniture = version >= 2 ? readFurniture(furniture, plan, version >= 3) : []
   if (version >= 6) plan.lighting = readLighting(lighting,plan)
   return plan
 }

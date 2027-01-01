@@ -18,6 +18,8 @@ test("detailed designs preserve the original saved footprints and use bounded ge
     queen: [82,106], single: [49,106], nightstand: [25,23], wardrobe: [78,31], dresser: [58,24],
     bench: [60,22], lounge: [112,48], reading: [48,48], ottoman: [32,32], media: [96,22],
     bookshelf: [48,18], lowTable: [56,32], floorLamp: [21,21], rug: [118,82],
+    curtains:[100,6],landscapeArt:[64,3],arches:[34,3],mirror:[44,3],
+    treePot:[40,30],snakePlant:[18,16],floorVase:[28,20],
   }
   for (const [kind, design] of Object.entries(catalog)) {
     assert.deepEqual([design.width, design.depth], dimensions[kind], kind)

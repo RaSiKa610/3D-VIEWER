@@ -3,6 +3,7 @@ import { wallOpenings } from "./wallOpenings.js"
 import { typicalWallHeight } from "./planGeometry.js"
 import { bathLayouts } from "./bathroom.js"
 import { bedroomSets, livingSets } from "./interiors.js"
+import { mountedKind, placeDecor } from "./decor.js"
 
 // A layout is a placement template only. Store ordinary, independently
 // editable items in one history entry so undo removes the entire run.
@@ -75,7 +76,7 @@ function obstacles(plan, walls, items, skip, flights) {
     }
   }
   items.forEach((item,i) => {
-    if (i !== skip) blocks.push({ ...bounds(item,plan), furniture: true, rug: item.kind === "rug",
+    if (i !== skip && !item.anchor) blocks.push({ ...bounds(item,plan), furniture: true, rug: item.kind === "rug",
       neighbor: item.kind !== "rug" && itemCategory(item.kind) !== "furniture" })
   })
   for (const f of flights) blocks.push(rect(f.x/f.unit, f.z/f.unit, 2*f.halfX/f.unit, 2*f.halfZ/f.unit))
@@ -110,6 +111,14 @@ function align(a, blocks, tolerance) {
 
 export function placement(tool, point, { plan, walls, items, flights = [], tolerance = 0 }, skip = -1) {
   const layout = tool.preset ?? allLayouts[tool.layout]
+  if (!layout && mountedKind(tool.kind)) {
+    if (skip < 0 && items.length >= itemLimit) return { pieces:[],error:"Furniture limit reached." }
+    const piece = placeDecor(tool,point,plan,walls)
+    if (!piece) return { pieces:[],error:tool.kind === "curtains" ? "Tap beside a window." : "Choose a clear wall or reduce the size." }
+    const b = bounds(piece,plan)
+    const occupied = items.some((other,i) => i !== skip && other.anchor && overlaps(b,bounds(other,plan)))
+    return { pieces:[piece],snapped:true,error:occupied ? "Choose a free section of wall." : undefined }
+  }
   if (!layout && itemCategory(tool.kind) === "furniture") return { pieces: [placeItem(plan,tool,point)] }
   const { imageWidth: w, imageHeight: h } = plan
   const size = Math.max(w,h), unit = size * tool.scale / 100000

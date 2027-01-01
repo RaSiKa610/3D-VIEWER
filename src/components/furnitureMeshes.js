@@ -43,6 +43,22 @@ function profile(radius, rows) {
 
 const bevel = [[-0.5, 0.98, 0.97], [-0.4, 1, 1], [0.4, 1, 1], [0.5, 0.98, 0.97]]
 const shapes = {
+  pot: () => new THREE.CylinderGeometry(0.5,0.39,1,16),
+  rod: () => new THREE.CylinderGeometry(0.5,0.5,1,12).rotateZ(Math.PI/2),
+  medallion: () => new THREE.CylinderGeometry(0.5,0.5,1,36).rotateX(Math.PI/2),
+  silver: () => new THREE.CylinderGeometry(0.5,0.5,1,36).rotateX(Math.PI/2),
+  peak: () => new THREE.ConeGeometry(Math.SQRT1_2,1,4,1,false,Math.PI/4),
+  leaf: () => new THREE.SphereGeometry(0.5,10,6),
+  pleat: () => {
+    const geometry = new THREE.BoxGeometry(1,1,1,8,1,1)
+    const pos = geometry.attributes.position
+    for (let i=0; i<pos.count; i++) {
+      const ripple = 0.44*Math.cos(pos.getX(i)*Math.PI*2)
+      pos.setZ(i,pos.getZ(i)*0.1+ripple)
+    }
+    geometry.computeVertexNormals()
+    return geometry
+  },
   shade: () => new THREE.CylinderGeometry(0.34,0.5,1,24),
   rug: () => new THREE.BoxGeometry(1,1,1),
   basin: () => profile(0.42, [
@@ -121,6 +137,7 @@ export function createFurnitureMeshes(scene) {
   const fabric = new THREE.MeshStandardMaterial({ roughness: 0.96 })
   // Match the room finish's depth offset so thin rugs stay above it at oblique angles.
   let rug
+  let silver
   const metal = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.24 })
   const wood = new THREE.MeshStandardMaterial({ roughness: 0.58 })
   const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.24, depthWrite: false, roughness: 0.16 })
@@ -133,7 +150,15 @@ export function createFurnitureMeshes(scene) {
       old.dispose()
     }
     const timber = ["wood", "leg", "oval", "grain"].includes(shape)
-    const material = timber ? wood : shape === "glass" ? glass :
+    if (shape === "silver" && !silver) {
+      // Soft diagonal reflections without a second camera or render target.
+      const map = texture(64,(x,y) => {
+        const p = x - 0.55*y
+        return p > 2 && p < 9 || p > 11 && p < 13 ? 255 : 158 + y*1.35
+      })
+      silver = new THREE.MeshStandardMaterial({ map,roughness:0.18,metalness:0.1 })
+    }
+    const material = shape === "silver" ? silver : timber ? wood : shape === "glass" ? glass :
       ["metal", "solid", "disc", "seat", "basin"].includes(shape) ? metal : fabric
     if (timber && !wood.map) wood.map = woodTexture()
     if (material === fabric && !fabric.map) {
@@ -170,7 +195,7 @@ export function createFurnitureMeshes(scene) {
         mesh.userData.indices = group.map(p => p.itemIndex)
         group.forEach((p, i) => {
           transform.position.set(p.x, p.y, p.z)
-          transform.rotation.y = p.angle
+          transform.rotation.set(0,p.angle,p.tilt ?? 0,"YXZ")
           transform.scale.set(p.length, p.height, p.thickness)
           transform.updateMatrix()
           mesh.setMatrixAt(i, transform.matrix)
@@ -198,6 +223,8 @@ export function createFurnitureMeshes(scene) {
       metal.dispose()
       fabric.dispose()
       rug?.dispose()
+      silver?.map.dispose()
+      silver?.dispose()
     },
   }
 }

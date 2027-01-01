@@ -3,6 +3,8 @@ import { doorSwing, frameColors } from "./openingOptions.js"
 const sides = [-1, 1]
 const brass = "#e8b267", steel = "#a1acb3", gasket = "#303941"
 
+export const windowRail = (width, height, headroom) => Math.min(Math.min(width,height*1.35)*0.044,headroom*0.95)
+
 // Use the same hinge and leaf coordinates for rendering and walking.
 export function doorLayout(frame) {
   const { direction, side, radians } = doorSwing(frame.options)
@@ -30,7 +32,7 @@ export function openingParts(openings) {
     const height = top - bottom
     const door = kind === "door"
     const layout = door && doorLayout(frame)
-    const rail = door ? layout.rail : Math.min(Math.min(w, height * 1.35) * 0.044, (frame.wallHeight - top) * 0.95)
+    const rail = door ? layout.rail : windowRail(w,height,frame.wallHeight-top)
     const paint = frameColors[options.finish]
     const surface = ["oak", "walnut"].includes(options.finish) ? "wood" : "paint"
     const inner = w - 2 * rail

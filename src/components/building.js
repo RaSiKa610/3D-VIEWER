@@ -1,4 +1,5 @@
 import { defaultLighting, followMounts } from "./floorLighting.js"
+import { refitDecor } from "./decor.js"
 import { plainPlan } from "./planFinishes.js"
 import { defaultRoof } from "./roofSettings.js"
 import { defaultYard } from "./landscape.js"
@@ -19,12 +20,12 @@ export function startBuilding(plan) {
   const levels = (plan.levels ?? [plan]).map(editorFloor)
   if (plan.source) levels[0].blueprint = { source: plan.source, previewPng: plan.previewPng }
   const active = plan.active ?? 0
-  return { levels, active, calibration: plan.calibration ?? null, roof: plan.roof ?? defaultRoof,
+  return { levels, active, imageWidth:plan.imageWidth, imageHeight:plan.imageHeight, calibration: plan.calibration ?? null, roof: plan.roof ?? defaultRoof,
     yard: plan.yard ?? defaultYard, ...levels[active], past: [], future: [] }
 }
 
-function snapshot({ levels, active, calibration, roof, yard }) {
-  return { levels, active, calibration, roof, yard, ...levels[active] }
+function snapshot({ levels, active, calibration, roof, yard, imageWidth, imageHeight }) {
+  return { levels, active, calibration, roof, yard, imageWidth, imageHeight, ...levels[active] }
 }
 
 // Edits store immutable floor references. Navigation alone never consumes an
@@ -50,8 +51,9 @@ export function editBuilding(state, action) {
         (index !== active && index !== levels.length)) return state
     const floor = levels[index] ?? editorFloor()
     levels = levels.slice()
-    levels[index] = { ...floor, walls: fit.walls, blueprint: fit.blueprint, outlines: [], roomNames: [],
-      lighting: followMounts(floor, floor, true),
+    const furniture = refitDecor(floor,fit.walls,state,true)
+    levels[index] = { ...floor, furniture, walls: fit.walls, blueprint: fit.blueprint, outlines: [], roomNames: [],
+      lighting: followMounts(floor, { ...floor,furniture }, true),
       surfaces: { ...floor.surfaces, rooms: [] } }
     active = index
   } else if (type === "blank" || type === "duplicate") {
@@ -79,12 +81,14 @@ export function editBuilding(state, action) {
   } else {
     if ("calibration" in action) calibration = action.calibration
     const changed = editorFloor({ ...levels[active], ...action })
+    if (action.walls && !action.furniture) changed.furniture = refitDecor(state,action.walls,state)
     if (!action.lighting && (action.walls || action.furniture)) changed.lighting = followMounts(state, changed)
     if (active === levels.length - 1) changed.stair = null
     if (Object.keys(changed).some(key => changed[key] !== state[key])) {
       levels = levels.map((floor, i) => i === active ? changed : floor)
     } else if (calibration === state.calibration) return state
   }
-  return { levels, active, calibration, roof, yard, ...levels[active], gesture, future: [],
+  return { levels, active, calibration, roof, yard, imageWidth:state.imageWidth, imageHeight:state.imageHeight,
+    ...levels[active], gesture, future: [],
     past: gesture && gesture === state.gesture ? past : [...past.slice(-49), before] }
 }

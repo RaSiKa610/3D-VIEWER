@@ -1,6 +1,7 @@
 import { kitchen, kitchenOptions, moduleParts } from "./kitchen.js"
 import { bathroom, bathOptions, bathParts } from "./bathroom.js"
 import { interiors, interiorOptions, interiorParts } from "./interiors.js"
+import { decor, decorOptions, decorParts, fitDecor } from "./decor.js"
 
 // Dimensions are relative to a 1,000-unit drawing. All profiles stay inside
 // the same footprint used by the SVG editor and previously saved layouts.
@@ -47,6 +48,7 @@ function design(label, color, parts) {
 }
 
 export const catalog = {
+  ...decor,
   ...interiors,
   ...bathroom,
   ...kitchen,
@@ -102,16 +104,18 @@ export const catalog = {
 }
 
 export const itemLimit = 150
-export const angleOf = item => item.rotation * Math.PI / 180
+export const angleOf = item => item.fit?.angle ?? item.rotation * Math.PI / 180
 
 export function itemDimensions(item) {
   const design = catalog[item.kind]
+  if (item.fit) return { ...design, ...item.fit }
   if (!design.kitchen) return design
   return { ...design, width: design.width * (item.span ?? 100) / 100,
     height: item.upper && item.upper !== "none" ? 110 : design.height }
 }
 
 export function itemParts(item) {
+  if (catalog[item.kind].category === "decor") return decorParts(item)
   if (catalog[item.kind].category) return interiorParts(item)
   if (catalog[item.kind].bathroom) return bathParts(item)
   return catalog[item.kind].kitchen ? moduleParts(item) : catalog[item.kind].parts
@@ -125,6 +129,7 @@ export function itemCategory(kind) {
 export function itemScale(plan, item) {
   const { imageWidth: w, imageHeight: h } = plan
   const { width, depth } = itemDimensions(item)
+  if (item.fit) return Math.max(w,h)*item.scale/100000
   // Reserve space for all rotations, including very narrow drawings.
   const unit = Math.min(Math.max(w, h) / 1000, Math.min(w, h) / (2 * Math.hypot(width, depth)))
   return unit * item.scale / 100
@@ -141,7 +146,7 @@ export function placeItem(plan, item, point) {
 
 export function newItem(kind) {
   const design = catalog[kind]
-  const extra = design.category ? interiorOptions({}) : design.bathroom ? bathOptions({}) :
+  const extra = design.category === "decor" ? decorOptions(kind) : design.category ? interiorOptions({}) : design.bathroom ? bathOptions({}) :
     design.kitchen ? kitchenOptions(design, { upper: kind === "stove" ? "hood" : "none" }) : {}
   return { kind, scale: 100, rotation: 0, color: design.color, ...extra }
 }
@@ -154,6 +159,13 @@ export function readFurniture(items, plan, precise = false) {
         !Number.isInteger(rotation) || rotation < 0 || rotation >= 360 ||
         !(precise ? Number.isFinite(scale) : Number.isInteger(scale)) || scale < 25 || scale > 200 ||
         ![x, y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error("Invalid item.")
+    if (catalog[kind].category === "decor") {
+      const item = { kind,color,scale,rotation,x,y,...decorOptions(kind,options) }
+      if (!catalog[kind].mount) return placeItem(plan,item,item)
+      const fitted = fitDecor(item,plan,plan.walls ?? [],options.anchor)
+      if (!fitted) throw new Error("Invalid wall decoration.")
+      return fitted
+    }
     const extra = catalog[kind].category ? interiorOptions(options) : catalog[kind].bathroom ? bathOptions(options) :
       catalog[kind].kitchen ? kitchenOptions(catalog[kind], options) : {}
     return placeItem(plan, { kind, color, scale, rotation, ...extra }, { x, y })
@@ -169,7 +181,7 @@ export function furnitureBoxes(items, plan) {
       itemIndex, shape: p.shape, shade: p.shade, color: p.color ?? item.color, angle: -a,
       x: item.x * plan.imageWidth * unit + (p.x * c - p.z * s) * scale,
       z: item.y * plan.imageHeight * unit + (p.x * s + p.z * c) * scale,
-      y: (p.bottom + p.height / 2) * scale,
+      y: ((item.fit?.lift ?? 0) + p.bottom + p.height / 2) * scale, tilt: p.tilt ?? 0,
       length: p.width * scale, thickness: p.depth * scale, height: p.height * scale,
     }))
   })

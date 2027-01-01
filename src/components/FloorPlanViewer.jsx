@@ -235,7 +235,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
         camera.updateProjectionMatrix()
       }
       const parts = focus
-        ? furnitureBoxes([{ ...focus, x: centerX / 500, y: centerZ / 500 }], { imageWidth: 1000, imageHeight: 1000 })
+        ? furnitureBoxes([{ ...focus, ...(focus.fit && { fit: { ...focus.fit, lift:0 } }),
+          x: centerX / 500, y: centerZ / 500 }], { imageWidth: 1000, imageHeight: 1000 })
         : section ? [] : furnitureBoxes(pieces, { imageWidth, imageHeight })
       pickups = furnishings.update(parts, focus ? null : activePiece)
       const { boxes, openings } = section || geometry

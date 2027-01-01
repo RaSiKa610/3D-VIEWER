@@ -425,7 +425,7 @@ function Editor({ plan, demo, walkDemo }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(plan === buildingPlan ? flights[0]?.stair : null)
+    setArrival(null)
     setEditing(false)
     setPreview(null)
     setItemPreview(null)
@@ -442,10 +442,11 @@ function Editor({ plan, demo, walkDemo }) {
               editor={landscaping ? yardEditor : null} facade={history.yard.facade}
               roomResults={roofRooms} roof={exterior ? history.roof : undefined}/>
           </Suspense> : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
-            flights={flights} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
+            flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
-            walkDemo={walkDemo} walkSite={walkSite} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
+            walkDemo={plan === buildingPlan ? "stairs" : walkDemo ? "door" : null}
+            walkSite={walkSite} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
             onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
             finishPlacement={() => setLightPlacement(null)}/>}
           {editing && <span className="live-3d">Live 3D</span>}
@@ -635,8 +636,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
-  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk"}/>
+  return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk" || sample === "stairs"}/>
 }

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, RotateCcw } from "lucide-react"
 import { createWalkWorld } from "./walkWorld"
 import { walkInput } from "./walkInput"
+import { prepareStairTravel } from "./stairTravel"
 import "./walkthrough.css"
 
 const pad = [
@@ -10,23 +11,31 @@ const pad = [
 ]
 
 export default function Walkthrough({ walls, furniture, imageWidth, imageHeight, rooms, scale, bridge, demo,
-  flights, travel, arrival }) {
+  flights, levels, ceilingFinish, travel, arrival }) {
   const world = useMemo(() => createWalkWorld({ walls, furniture, imageWidth, imageHeight, rooms, scale, flights }),
     [walls, furniture, imageWidth, imageHeight, rooms, scale, flights])
   const marker = useRef(null), action = useRef(null), notice = useRef(null), controller = useRef(null)
+  const hud = useRef(null)
+  // Lighting edits replace the levels array but must not reset the walk.
+  const prepare = useEffectEvent(flight =>
+    prepareStairTravel(world, flight, levels, { imageWidth, imageHeight }, scale))
   useEffect(() => {
     if (!world || !bridge.current) return
     const view = bridge.current(world)
     const { player } = world
-    let timer
+    const panel = hud.current, status = notice.current
+    let timer, frame, removeFloor
     function message(text) {
       clearTimeout(timer)
       notice.current.textContent = text
       timer = setTimeout(() => { notice.current.textContent = "" }, 2100)
     }
+    function pose(point) {
+      view.pose(point)
+      marker.current.setAttribute("transform", `translate(${point.x} ${point.z}) rotate(${point.heading * 180 / Math.PI})`)
+    }
     function refresh() {
-      view.pose()
-      marker.current.setAttribute("transform", `translate(${player.x} ${player.z}) rotate(${player.heading * 180 / Math.PI})`)
+      pose(player)
       const stair = world.nearbyStair()
       const door = !stair && world.nearbyDoor()
       action.current.hidden = !door && !stair
@@ -37,17 +46,42 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
         if (label.textContent !== text) label.textContent = text
       }
     }
+    function climb(flight) {
+      const path = prepare(flight)
+      if (path.error) return message(path.error)
+      const finish = () => travel(path.end, flight.destination)
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return finish()
+      removeFloor = path.show(view.scene, ceilingFinish)
+      input.dispose()
+      controller.current = null
+      action.current.hidden = true
+      clearTimeout(timer)
+      panel.classList.add("on-stairs")
+      status.style.setProperty("--progress", 0)
+      status.textContent = (flight.up ? "Going up" : "Going down") + " to Floor " + (flight.destination + 1)
+      let start
+      function tick(now) {
+        start ??= now
+        const elapsed = now - start
+        pose(path.pose(elapsed))
+        status.style.setProperty("--progress", Math.min(1, elapsed / path.duration))
+        if (elapsed >= path.duration) finish()
+        else frame = requestAnimationFrame(tick)
+      }
+      frame = requestAnimationFrame(tick)
+    }
     function toggle() {
       const stair = world.nearbyStair()
-      if (stair) return travel(stair.stair, stair.destination)
+      if (stair) return climb(stair)
       if (!world.nearbyDoor()) return message("Move closer to a door")
       if (!world.toggleDoor()) return message("Step clear of the door")
       view.doors()
       refresh()
     }
     function reset() {
-      // The walkthrough sample starts across from the study doorway.
-      const placed = world.arrive(arrival) || (demo && world.reset(225, 248.75, Math.PI / 2))
+      const placed = arrival ? world.reset(arrival.x, arrival.z, arrival.heading)
+        : demo === "stairs" ? world.arrive(flights[0]?.stair)
+        : demo === "door" && world.reset(225, 248.75, Math.PI / 2)
       if (!placed && !world.reset()) {
         return message("Start blocked. Choose a spot on the map")
       }
@@ -68,11 +102,15 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     reset()
     return () => {
       clearTimeout(timer)
+      if (frame != null) cancelAnimationFrame(frame)
+      removeFloor?.()
+      panel.classList.remove("on-stairs")
+      status.textContent = ""
       controller.current = null
       input.dispose()
       view.stop()
     }
-  }, [bridge, world, demo, arrival, travel])
+  }, [bridge, world, demo, arrival, travel, flights, ceilingFinish])
 
   if (!world) return <div className="walk-empty" role="status">No clear starting point. Check the scale or make more floor space.</div>
   const { width, depth } = world
@@ -84,7 +122,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     const { x, y } = point.matrixTransform(svg.getScreenCTM().inverse())
     controller.current?.jump(x, y)
   }
-  return <div className="walk-hud" aria-label="Walkthrough controls">
+  return <div className="walk-hud" ref={hud} aria-label="Walkthrough controls">
     <div className="walk-map">
       <svg viewBox={`-8 -8 ${width + 16} ${depth + 16}`} onClick={jump} role="img"
         aria-label="Location and facing direction. Tap clear floor space to move.">

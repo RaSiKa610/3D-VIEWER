@@ -23,7 +23,7 @@ const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
   furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
-  lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, travel, arrival, walkSite }) {
+  lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, levels, travel, arrival, walkSite }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
@@ -34,7 +34,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
         placement={placement} finishPlacement={finishPlacement} flights={flights} walkSite={walkSite}/>
       {walking && <Suspense fallback={null}>
         <Walkthrough {...plan} rooms={materials.rooms} scale={scale} bridge={bridge} demo={walkDemo}
-          flights={flights} travel={travel} arrival={arrival}/>
+          flights={flights} levels={levels} ceilingFinish={ceilingFinish} travel={travel} arrival={arrival}/>
       </Suspense>}
     </WebGLGuard>
   )
@@ -273,10 +273,9 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       camera.fov = 75
       camera.updateProjectionMatrix()
       return {
-        canvas,
-        pose() {
-          const { x, z, heading, pitch } = world.player
-          camera.position.set(x, world.eye, z)
+        canvas, scene,
+        pose({ x, z, y = world.eye, heading, pitch } = world.player) {
+          camera.position.set(x, y, z)
           camera.rotation.set(pitch, -heading, 0, "YXZ")
           draw()
         },

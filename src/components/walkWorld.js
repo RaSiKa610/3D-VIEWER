@@ -2,6 +2,7 @@ import { angleOf, catalog, itemScale } from "./furniture.js"
 import { planGeometry, typicalWallHeight } from "./planGeometry.js"
 import { doorLayout } from "./openingParts.js"
 import { roomAt } from "./planFinishes.js"
+import { landing } from "./stairs.js"
 
 function obstacle(x, z, angle, width, depth) {
   const c = Math.cos(angle), s = Math.sin(angle)
@@ -31,7 +32,7 @@ function doorParts(frame) {
   }
 }
 
-export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight, rooms = [], scale }) {
+export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight, rooms = [], scale, flights = [] }) {
   const plan = { imageWidth, imageHeight }
   const { width, depth, boxes, openings } = planGeometry(walls, imageWidth, imageHeight)
   const unit = 500 / Math.max(imageWidth, imageHeight)
@@ -49,6 +50,7 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
     return obstacle(item.x * width, item.y * depth, -angleOf(item), size * design.width, size * design.depth)
   })
   obstacles.push(...footprints)
+  for (const f of flights) obstacles.push(obstacle(f.x, f.z, 0, f.halfX * 2, f.halfZ * 2))
   const doors = []
   for (const frame of openings) {
     if (frame.kind !== "door") continue
@@ -153,5 +155,27 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
     Object.assign(panel, next.panel)
     return true
   }
-  return { player, start, width, depth, eye, radius, footprints, openings, boxes, move, relocate, reset, nearbyDoor, toggleDoor }
+  function nearbyStair() {
+    return flights.find(f => {
+      const end = landing(f, radius * 1.5)
+      const distance = Math.hypot(end.x - player.x, end.z - player.z)
+      if (distance > eye * 0.95) return false
+      const steps = Math.ceil(distance / radius)
+      for (let i = 1; i <= steps; i++) {
+        if (!clear(player.x + (end.x - player.x) * i / steps, player.z + (end.z - player.z) * i / steps)) return false
+      }
+      return true
+    })
+  }
+  function arrive(stair) {
+    const f = flights.find(item => item.stair === stair)
+    if (!f) return false
+    for (const factor of [3, 2, 1.5]) {
+      const point = landing(f, radius * factor)
+      if (reset(point.x, point.z, point.heading + Math.PI)) return true
+    }
+    return false
+  }
+  return { player, start, width, depth, eye, radius, footprints, openings, boxes, move, relocate, reset, nearbyDoor,
+    toggleDoor, nearbyStair, arrive }
 }

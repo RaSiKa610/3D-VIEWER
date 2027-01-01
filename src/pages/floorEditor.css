@@ -1,6 +1,21 @@
 .floor-editor { position: relative; background: #111315; --rail: 302px; }
 .floor-editor .floor-details { gap: 16px; }
 .floor-editor .sidebar-header span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.level-switch { display: flex; flex: none; gap: 6px; }
+.level-switch select, .level-switch button, .walk-floors { padding: 8px 11px; border: 1px solid #414348;
+  border-radius: 9px; background: #202124; font-size: 13px; font-weight: 650; }
+.level-switch select { flex: 1; min-width: 0; }
+.level-switch button { display: flex; align-items: center; gap: 7px; }
+.level-switch button[aria-pressed=true] { border-color: #b66944; color: #ffac7f; }
+.floor-panel .toggle-row button { font-size: 12px; padding: 7px 4px; gap: 4px; }
+.floor-panel button svg { width: 15px; }
+.floor-panel .remove-floor, .floor-editor .floor-panel [role=alert] { color: #ffad81; }
+.plan-board [data-stair] { cursor: move; }
+.walk-floors { pointer-events: auto; position: absolute; top: 16px; left: 294px; height: 42px; }
+@media (max-width: 670px) {
+  .walk-floors { top: auto; bottom: 76px; left: auto; right: 16px; }
+  .level-switch { margin-top: 8px; }
+}
 .floor-editor .floor-scene { position: absolute; inset: 0 0 0 var(--rail); background: #111; }
 .floor-editor.editing .floor-scene { position: relative; inset: auto; flex: none; height: 164px;
   border: 1px solid var(--line); border-radius: 12px; }

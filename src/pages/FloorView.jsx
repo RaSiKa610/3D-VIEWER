@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
-  Footprints, Lightbulb, PaintRoller, Plus, Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
+  Footprints, Layers, Lightbulb, PaintRoller, Plus, Redo2, RotateCcw, Ruler, Sofa, Trash2, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
@@ -10,15 +10,20 @@ import { defaultLighting, newLight, placeLight } from "../components/floorLighti
 import OpeningControls from "../components/OpeningControls"
 import { openingOptions } from "../components/openingOptions"
 import { insertOpening, largestGap, openingLimit, openingSpace, wallOpenings, withOpenings } from "../components/wallOpenings"
-import { plainPlan, paint, preset, locateFinishes, roomAt, roomLimit } from "../components/planFinishes"
+import { paint, preset, locateFinishes, roomAt, roomLimit } from "../components/planFinishes"
 import { FurniturePanel } from "../components/Furniture.jsx"
 import { catalog, itemLimit, placeItem, sampleFurniture } from "../components/furniture"
 import DisplaySlider from "../components/DisplaySlider"
 import { MeasurePanel, WallPicker } from "../components/FloorMeasures.jsx"
 import { dimension } from "../components/planMeasurements"
 import { cornerLimit, outlineLimit, outlineRoom, planRooms } from "../components/planRooms"
-import { defaultHeight, editHistory, samplePlan, saveFloorPlan, startHistory, wallLength, wallLimit } from "../components/floorEditing"
+import { defaultHeight, samplePlan, saveBuilding, wallLength, wallLimit } from "../components/floorEditing"
+import { startBuilding, editBuilding } from "../components/building"
+import { defaultStair, linkedFlights } from "../components/stairs"
+import FloorPanel from "../components/FloorPanel"
 import "./floorEditor.css"
+
+const BuildingPreview = lazy(() => import("../components/BuildingPreview"))
 
 function WallSettings({ plan, walls, selected, select, change, remove, scale, inspecting, inspect, slot, chooseSlot, removeOpening }) {
   const wall = walls[selected]
@@ -127,26 +132,43 @@ const lightingPlan = {
   ] },
 }
 
+const buildingPlan = {
+  ...multiPlan,
+  levels: [
+    { ...multiPlan, stair: { ...defaultStair, x: 0.165, y: 0.48, rotation: 90, width: 6 } },
+    { ...openingPlan, surfaces: { walls: preset("plaster"), floor: preset("tile"), rooms: [] },
+      walls: openingPlan.walls.map((wall, i) => i === 5 ? {
+        ...wall, opening: { kind: "window", center: 0.5, width: 0.6, details: { style: "picture" } },
+      } : wall),
+      furniture: [sampleFurniture[8], sampleFurniture[9], sampleFurniture[10], sampleFurniture[11],
+        { ...sampleFurniture[8], x: 0.36, y: 0.32 }, { ...sampleFurniture[2], x: 0.35, y: 0.69 }] },
+  ],
+}
+
 function Editor({ plan, demo, walkDemo }) {
   const showOpenings = plan === openingPlan && !walkDemo
   const multi = plan === multiPlan
   const [walking, setWalking] = useState(walkDemo)
   const exitWalk = useCallback(() => setWalking(false), [])
-  const originalSurfaces = plan.surfaces ?? plainPlan
-  const originalLighting = plan.lighting ?? defaultLighting
-  const [editing, setEditing] = useState(!plan.lighting && !plan.surfaces && (demo || !plan.previewPng))
+  const initial = useMemo(() => startBuilding(plan), [plan])
+  const [history, dispatch] = useReducer(editBuilding, initial)
+  const { levels, active } = history
+  const [overview, setOverview] = useState(plan === buildingPlan)
+  const [gap, setGap] = useState(55)
+  const [arrival, setArrival] = useState(null)
+  const below = levels[active - 1]?.stair, lowerWalls = levels[active - 1]?.walls
+  const flights = useMemo(() => linkedFlights(plan, active, below, lowerWalls, history.stair, history.walls),
+    [plan, active, below, lowerWalls, history.stair, history.walls])
+  const [editing, setEditing] = useState(!plan.levels && !plan.lighting && !plan.surfaces && (demo || !plan.previewPng))
   const [draw, setDraw] = useState(false)
   const [snapping, setSnapping] = useState(true)
   const [source, setSource] = useState(true)
   const [selected, setSelected] = useState(showOpenings || multi ? 5 : null)
   const [pickedSlot, setPickedSlot] = useState(multi ? 1 : null)
-  const originalItems = plan.furniture ?? empty
-  const originalOutlines = plan.outlines ?? empty
-  const [history, dispatch] = useReducer(editHistory, plan, initial =>
-    startHistory(initial.walls, initial.furniture ?? empty, initial.calibration, initial.outlines ?? empty, initial.surfaces, initial.lighting))
   const scale = history.calibration
-  const [panel, setPanel] = useState(plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
-    plan.surfaces ? "materials" : scale ? "measure" : originalItems.length ? "furniture" : "walls")
+  const [panel, setPanel] = useState(plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
+    plan.surfaces ? "materials" : scale ? "measure" : initial.furniture.length ? "furniture" : "walls")
+  const stacked = overview && levels.length > 1 && panel === "floors" && !walking && !editing
   const lightingPanel = panel === "lights" && !walking
   const { lighting } = history
   const [lightIndex, setLightIndex] = useState(0)
@@ -229,6 +251,8 @@ function Editor({ plan, demo, walkDemo }) {
   }, [])
 
   const selectItem = useCallback(index => {
+    setOverview(false)
+    setLightPlacement(null)
     setTrace(null)
     if (index === null) setInspecting(false)
     setPanel("furniture")
@@ -237,6 +261,30 @@ function Editor({ plan, demo, walkDemo }) {
     setPlacing(null)
     setActiveItem(index)
   }, [])
+
+  function floorAction(action) {
+    select(null)
+    setArrival(null)
+    setPreview(null)
+    setItemPreview(null)
+    setSurface("floor")
+    chooseLight(0)
+    setPanel("floors")
+    setOverview(false)
+    if (action.type === "blank") setEditing(true)
+    if (action.type === "duplicate") setEditing(false)
+    dispatch(action)
+  }
+  const travel = useCallback((from, index) => {
+    setArrival(from)
+    dispatch({ type: "switch", index })
+  }, [])
+  function viewBuilding(enabled) {
+    select(null)
+    setPanel("floors")
+    setEditing(false)
+    setOverview(enabled)
+  }
 
   function beginPlacement(item) {
     selectItem(null)
@@ -281,6 +329,14 @@ function Editor({ plan, demo, walkDemo }) {
     const next = type === "undo" ? history.past.at(-1) : history.future[0]
     if (!next) return
     dispatch({ type })
+    if (next.active !== history.active || next.levels.length !== history.levels.length) {
+      setPanel("floors")
+      setOverview(false)
+      setPreview(null)
+      setItemPreview(null)
+      select(null)
+      return
+    }
     if (selected !== null && next.walls.length === history.walls.length) {
       const count = wallOpenings(next.walls[selected]).length
       if (!count) setInspecting(false)
@@ -336,7 +392,7 @@ function Editor({ plan, demo, walkDemo }) {
 
   function download() {
     const link = document.createElement("a")
-    link.href = URL.createObjectURL(saveFloorPlan(plan, walls, items, scale, history.outlines, surfaces, lighting))
+    link.href = URL.createObjectURL(saveBuilding(plan, history))
     link.download = "Floor-plan.bluaxoon.json"
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -344,6 +400,8 @@ function Editor({ plan, demo, walkDemo }) {
 
   function enterWalk() {
     select(null)
+    setOverview(false)
+    setArrival(plan === buildingPlan ? flights[0]?.stair : null)
     setEditing(false)
     setPreview(null)
     setItemPreview(null)
@@ -355,15 +413,28 @@ function Editor({ plan, demo, walkDemo }) {
       <aside className="floor-details">
         <div className="sidebar-header"><DraftingCompass/><h1>Floor plan</h1><span>{walls.length} walls</span></div>
         <div className="floor-scene">
-          <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+          {stacked ? <Suspense fallback={<p>Preparing building…</p>}>
+            <BuildingPreview plan={plan} levels={levels} gap={gap}/>
+          </Suspense> : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+            flights={flights} travel={travel} arrival={arrival}
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
             walkDemo={walkDemo} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
             onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
-            finishPlacement={() => setLightPlacement(null)}/>
+            finishPlacement={() => setLightPlacement(null)}/>}
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
-        <div className="floor-tabs">
+        <div className="level-switch">
+          <select aria-label="Current floor" value={active} onChange={e => floorAction({ type: "switch", index: Number(e.target.value) })}>
+            {levels.map((_, i) => <option key={i} value={i}>Floor {i + 1} of {levels.length}</option>)}
+          </select>
+          <button aria-pressed={panel === "floors"} onClick={() => {
+            select(null)
+            setPanel(panel === "floors" ? "walls" : "floors")
+            setOverview(false)
+          }}><Layers/>Floors</button>
+        </div>
+        {!stacked && <div className="floor-tabs">
           <button aria-pressed={panel === "walls"} onClick={() => { select(selected); setPanel("walls") }}><PencilLine/>Walls</button>
           <button aria-pressed={panel === "furniture"} onClick={() => selectItem(null)}><Sofa/>Furniture</button>
           <button aria-pressed={measuring} onClick={() => {
@@ -382,12 +453,13 @@ function Editor({ plan, demo, walkDemo }) {
             setPanel("lights")
             setEditing(false)
           }}><Lightbulb/>Lights</button>
-        </div>
-        {!editing && !inspecting && panel === "walls" && plan.previewPng && <figure>
+        </div>}
+        {!editing && !inspecting && !active && panel === "walls" && plan.previewPng && <figure>
           <figcaption>Original detection</figcaption>
           <img src={`data:image/png;base64,${plan.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
-        {lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
+        {panel === "floors" ? <FloorPanel {...{ plan, history, dispatch, gap, setGap, stacked }} act={floorAction} setView={viewBuilding}/>
+          : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
           choose={chooseLight} change={changeLight} placing={lightPlacement} place={setLightPlacement}/>
           : painting ? <SurfacePanel {...{ walls, materials, scale, editing }} setTarget={setSurface} change={changeFinish}/>
           : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo }}
@@ -409,20 +481,16 @@ function Editor({ plan, demo, walkDemo }) {
             }}/>}
         <div className="tool-group plan-options">
           <h2>Drawing</h2>
-          {editing && !painting && plan.source && <label>
+          {editing && !active && !painting && plan.source && <label>
             <input type="checkbox" checked={source} onChange={e => setSource(e.target.checked)}/>Show blueprint
           </label>}
           <p>{scale ? dimension(plan.imageWidth, scale) + " × " + dimension(plan.imageHeight, scale)
             : plan.imageWidth + " × " + plan.imageHeight + " px · Relative scale"}<br/>Wall heights are estimates.</p>
-          <button onClick={() => {
-            dispatch({ walls: plan.walls, furniture: originalItems, calibration: plan.calibration ?? null,
-              outlines: originalOutlines, surfaces: originalSurfaces, lighting: originalLighting })
-            chooseLight(0)
-            select(null)
-          }} disabled={walls === plan.walls && items === originalItems && scale === (plan.calibration ?? null)
-            && history.outlines === originalOutlines && surfaces === originalSurfaces && lighting === originalLighting}><RotateCcw/>Reset layout</button>
+          <button onClick={() => floorAction({ type: "restore", initial })}
+            disabled={levels === initial.levels && scale === initial.calibration}><RotateCcw/>
+            {levels.length > 1 ? "Reset building" : "Reset layout"}</button>
           <button onClick={download} disabled={!!trace}><Download/>Save plan</button>
-          <p>Save before leaving. The JSON includes scale, traced areas, walls, openings, furniture, materials and lighting without the blueprint image.</p>
+          <p>Save before leaving. The JSON includes all floors, stairs, scale, traced areas, walls, openings, furniture, materials and lighting without the blueprint image.</p>
         </div>
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
@@ -430,15 +498,21 @@ function Editor({ plan, demo, walkDemo }) {
         {walking && <>
           <button className="exit-walk" onClick={exitWalk}><Box/>Exit walk</button>
           <WalkLighting lighting={lighting} change={changeLight}/>
+          {levels.length > 1 && <select className="walk-floors" aria-label="Walk on floor" value={active}
+            onChange={e => travel(null, Number(e.target.value))}>
+            {levels.map((_, i) => <option key={i} value={i}>Floor {i + 1}</option>)}
+          </select>}
         </>}
         <div className="plan-bar">
           <div className="plan-switch">
             <button aria-pressed={editing} onClick={() => {
+              setOverview(false)
               if (lightingPanel) { setLightPlacement(null); setPanel("walls") }
               setInspecting(false)
               setEditing(true)
             }}><DraftingCompass/>Edit 2D</button>
-            <button aria-pressed={!editing && !inspecting && !lightPlacement} onClick={() => {
+            <button aria-pressed={!editing && !stacked && !inspecting && !lightPlacement} onClick={() => {
+              setOverview(false)
               setLightPlacement(null)
               setTrace(null)
               setInspecting(false)
@@ -475,14 +549,16 @@ function Editor({ plan, demo, walkDemo }) {
             <button aria-pressed={snapping} title="Snap to walls and move joined corners"
               onClick={() => setSnapping(!snapping)}><Magnet/>Snap</button>
           </div>}
-          <PlanBoard plan={plan} walls={walls} selected={selected} select={select} activeSlot={activeSlot} draw={draw}
+          <PlanBoard key={active} plan={plan} walls={walls} selected={selected} select={select} activeSlot={activeSlot} draw={draw}
+            flights={flights} editStair={() => { select(null); setPanel("floors") }}
+            moveStair={(stair, gesture) => dispatch({ stair, gesture })}
             measuring={measuring} scale={scale} rooms={detect && areas ? result?.rooms : null} lengths={lengths}
             materials={painting ? materials : null}
             traced={detect && areas ? traced : []} trace={trace} finishArea={finishArea}
             addPoint={p => { if (trace.length < cornerLimit) setTrace([...trace, p]) }}
             furniture={{ items, placing, active: activeItem, select: selectItem, add: addItem,
               change: changeItem, preview: setItemPreview }}
-            snapping={snapping} showSource={source} preview={setPreview} commit={commit}/>
+            snapping={snapping} showSource={!active && source} preview={setPreview} commit={commit}/>
           <p className="plan-hint">{painting ? "Select a wall or floor to change its finish. See textures in 3D view."
             : trace ? trace.length >= 3 && !draft ? "Undo the last point. Use distinct corners without crossing edges."
             : draft ? dimension(draft.area, scale, 2) + " · Add corners or finish the area."
@@ -506,7 +582,7 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
+  const demo = sample === "building" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
   return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} walkDemo={sample === "walk"}/>

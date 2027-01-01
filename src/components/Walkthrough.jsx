@@ -9,9 +9,10 @@ const pad = [
   ["KeyS", "Move backward", <ArrowDown/>], ["KeyD", "Move right", <ArrowRight/>],
 ]
 
-export default function Walkthrough({ walls, furniture, imageWidth, imageHeight, rooms, scale, bridge, demo }) {
-  const world = useMemo(() => createWalkWorld({ walls, furniture, imageWidth, imageHeight, rooms, scale }),
-    [walls, furniture, imageWidth, imageHeight, rooms, scale])
+export default function Walkthrough({ walls, furniture, imageWidth, imageHeight, rooms, scale, bridge, demo,
+  flights, travel, arrival }) {
+  const world = useMemo(() => createWalkWorld({ walls, furniture, imageWidth, imageHeight, rooms, scale, flights }),
+    [walls, furniture, imageWidth, imageHeight, rooms, scale, flights])
   const marker = useRef(null), action = useRef(null), notice = useRef(null), controller = useRef(null)
   useEffect(() => {
     if (!world || !bridge.current) return
@@ -26,15 +27,19 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     function refresh() {
       view.pose()
       marker.current.setAttribute("transform", `translate(${player.x} ${player.z}) rotate(${player.heading * 180 / Math.PI})`)
-      const door = world.nearbyDoor()
-      action.current.hidden = !door
-      if (door) {
-        const text = door.frame.options.angle >= 85 ? "Close door" : "Open door"
+      const stair = world.nearbyStair()
+      const door = !stair && world.nearbyDoor()
+      action.current.hidden = !door && !stair
+      if (door || stair) {
+        const text = stair ? (stair.up ? "Up" : "Down") + " to Floor " + (stair.destination + 1)
+          : door.frame.options.angle >= 85 ? "Close door" : "Open door"
         const label = action.current.querySelector("span")
         if (label.textContent !== text) label.textContent = text
       }
     }
     function toggle() {
+      const stair = world.nearbyStair()
+      if (stair) return travel(stair.stair, stair.destination)
       if (!world.nearbyDoor()) return message("Move closer to a door")
       if (!world.toggleDoor()) return message("Step clear of the door")
       view.doors()
@@ -42,7 +47,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
     }
     function reset() {
       // The walkthrough sample starts across from the study doorway.
-      const placed = demo && world.reset(225, 248.75, Math.PI / 2)
+      const placed = world.arrive(arrival) || (demo && world.reset(225, 248.75, Math.PI / 2))
       if (!placed && !world.reset()) {
         return message("Start blocked. Choose a spot on the map")
       }
@@ -67,7 +72,7 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
       input.dispose()
       view.stop()
     }
-  }, [bridge, world, demo])
+  }, [bridge, world, demo, arrival, travel])
 
   if (!world) return <div className="walk-empty" role="status">No clear starting point. Check the scale or make more floor space.</div>
   const { width, depth } = world
@@ -89,6 +94,10 @@ export default function Walkthrough({ walls, furniture, imageWidth, imageHeight,
         {world.footprints.map((p, i) => <rect key={i} x={-p.w} y={-p.d} width={2 * p.w} height={2 * p.d}
           transform={`translate(${p.x} ${p.z}) rotate(${-Math.atan2(p.s, p.c) * 180 / Math.PI})`} rx="4" fill="#636a72"/>)}
         {world.openings.map(o => o.kind === "door" && <circle key={o.index + ":" + o.slot} cx={o.x} cy={o.z} r="6" fill="#ffab7d"/>)}
+        {flights?.map(f => <g key={f.destination} transform={`translate(${f.x} ${f.z}) rotate(${f.stair.rotation})`}>
+          <rect x={-f.run / 2} y={-f.width / 2} width={f.run} height={f.width} fill="#364556" stroke="#90cdff" strokeWidth="3"/>
+          <path transform={`scale(${f.up ? 1 : -1} 1)`} d="M-16 0H16M8 -7L16 0L8 7" stroke="white" strokeWidth="4" fill="none"/>
+        </g>)}
         <g ref={marker}>
           <path d="M0 0 L-48 -68 Q0 -94 48 -68 Z" fill="#ff793e" fillOpacity=".38"/>
           <path d="M0 -25 L16 15 L0 9 L-16 15Z" fill="#ff7139" stroke="white" strokeWidth="4" strokeLinejoin="round"/>

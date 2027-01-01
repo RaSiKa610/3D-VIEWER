@@ -30,6 +30,22 @@ function roomGeometry(room, unit) {
 
 export function createPlanSurfaces(scene, floor, plan, unit) {
   const maps = new Map(), batches = new Map(), patches = new Map()
+  // The floor and every room patch must have the same stairwell cutout.
+  // Work in horizontal world coordinates so it survives texture changes.
+  const opening = new THREE.Vector4(0, 0, -1, -1)
+  function cutFloor(material) {
+    if (material.userData.stairwell) return
+    material.userData.stairwell = true
+    material.onBeforeCompile = shader => {
+      shader.uniforms.stairwell = { value: opening }
+      shader.vertexShader = "varying vec2 floorXZ;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\nfloorXZ = (modelMatrix * vec4(position, 1.0)).xz;")
+      shader.fragmentShader = "varying vec2 floorXZ; uniform vec4 stairwell;\n" +
+        shader.fragmentShader.replace("#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\nif (all(lessThan(abs(floorXZ - stairwell.xy), stairwell.zw))) discard;")
+    }
+    material.needsUpdate = true
+  }
   const transform = new THREE.Object3D()
   const color = new THREE.Color(), accent = new THREE.Color(0x52cfec)
   const outline = new THREE.LineSegments(new THREE.BufferGeometry(),
@@ -77,6 +93,7 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
 
   function cover(mesh, finish) {
     const { material, geometry } = mesh
+    if (opening.z > 0) cutFloor(material)
     const map = texture(finish.kind)
     if (!!material.map !== !!map) material.needsUpdate = true
     material.map = map
@@ -128,7 +145,11 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
   }
 
   return {
-    update(boxes, walls, active, { surfaces, rooms, byRoom, target, enclosed }, inspecting, activeSlot) {
+    update(boxes, walls, active, { surfaces, rooms, byRoom, target, enclosed }, inspecting, activeSlot, down) {
+      if (down && !inspecting) {
+        opening.set(down.x, down.z, down.halfX, down.halfZ)
+        cutFloor(floor.material)
+      } else opening.set(0, 0, -1, -1)
       const groups = new Map()
       for (const box of boxes) {
         const finish = walls[box.index].finish ?? surfaces.walls ?? originalWall

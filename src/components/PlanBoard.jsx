@@ -8,6 +8,7 @@ import SurfaceDrawing from "./SurfaceDrawing"
 import OpeningSymbol from "./OpeningSymbol"
 import { leftEdge, moveOpening, wallDashes, wallOpenings } from "./wallOpenings"
 import { originalWall } from "./planFinishes"
+import { constrainStair } from "./stairs"
 
 function Blueprint({ file, width, height }) {
   const image = useRef(null)
@@ -62,7 +63,8 @@ function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel,
 }
 
 export default function PlanBoard({ plan, walls, selected, select, activeSlot, draw, snapping, showSource, preview, commit,
-  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials }) {
+  furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials,
+  flights = [], editStair, moveStair }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
   const [hover, setHover] = useState(null)
@@ -98,6 +100,13 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
     if (event.button !== 0 || gesture.current) return
     const matrix = svg.current.getScreenCTM().inverse()
     const point = position(event, matrix)
+    if (!measuring && !materials && !draw && !placing && event.target.closest("[data-stair]")) {
+      const stair = flights.find(f => f.up).stair
+      gesture.current = { pointer: event.pointerId, matrix, from: point, stair, token: Symbol() }
+      svg.current.setPointerCapture(event.pointerId)
+      editStair()
+      return
+    }
     const piece = event.target.closest("[data-item]")
     if (!measuring && !materials && (placing || (piece && !draw))) {
       if (placing && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return
@@ -133,6 +142,11 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
       return
     }
     if (!g || event.pointerId !== g.pointer) return
+    if (g.stair) {
+      const p = position(event, g.matrix)
+      moveStair(constrainStair({ ...g.stair, x: g.stair.x + p.x - g.from.x, y: g.stair.y + p.y - g.from.y }, plan), g.token)
+      return
+    }
     if (g.item) {
       const p = position(event, g.matrix)
       if (g.adding) setHover(p)
@@ -166,6 +180,7 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
     const g = gesture.current
     if (!g || g.pointer !== event.pointerId) return
     gesture.current = null
+    if (g.stair) return
     if (g.item) {
       setHover(null)
       furniture.preview(null)
@@ -244,6 +259,19 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
             selected={furniture.active === index} plan={plan}/>)}
           {placing && hover && <FurnitureSymbol item={placeItem(plan, placing, hover)} plan={plan} preview/>}
         </g>
+        {flights.map(f => <g key={f.destination} data-stair={f.up ? "up" : undefined}
+          pointerEvents={f.up && !measuring && !materials && !draw && !placing ? "auto" : "none"}
+          transform={`translate(${f.x / f.unit} ${f.z / f.unit}) rotate(${f.stair.rotation}) scale(${1 / f.unit})`}>
+          <title>{f.up ? "Drag stairs to move" : "Stairs from the floor below"}</title>
+          <rect x={-f.run / 2} y={-f.width / 2} width={f.run} height={f.width} fill="#22262d"
+            stroke={f.up ? "#ff985c" : "#8fcaff"} strokeWidth="1.5"/>
+          {Array.from({ length: f.stair.steps - 1 }, (_, i) => {
+            const x = f.run * ((i + 1) / f.stair.steps - 0.5)
+            return <line key={i} x1={x} x2={x} y1={-f.width / 2} y2={f.width / 2} stroke="#858b93"/>
+          })}
+          <path transform={`scale(${f.up ? 1 : -1} 1)`} fill="none" stroke={f.up ? "#ff985c" : "#8fcaff"} strokeWidth="2"
+            d={`M${-f.run * 0.38} 0 H${f.run * 0.38} m-7 -5 l7 5 -7 5`}/>
+        </g>)}
         {active && !draw && !measuring && [1, 2].map(end => (
           <circle key={end} data-wall={selected} data-end={end} r={handle}
             cx={active["x" + end] * w} cy={active["y" + end] * h} strokeWidth={handle * 0.33}/>

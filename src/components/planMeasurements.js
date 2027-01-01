@@ -1,4 +1,4 @@
-import { catalog, itemScale } from "./furniture.js"
+import { itemDimensions, itemScale } from "./furniture.js"
 
 const meters = unit => unit === "ft" ? 0.3048 : 1
 
@@ -25,7 +25,7 @@ export function dimension(pixels, scale, power = 1) {
 }
 
 export function furnitureSize(plan, item) {
-  const { width, depth, height } = catalog[item.kind]
+  const { width, depth, height } = itemDimensions(item)
   const factor = itemScale(plan, item)
   return { width: width * factor, depth: depth * factor, height: height * factor }
 }

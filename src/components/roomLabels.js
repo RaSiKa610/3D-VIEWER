@@ -1,4 +1,5 @@
 import { roomAt } from "./planFinishes.js"
+import { kitchen } from "./kitchen.js"
 import { dimension } from "./planMeasurements.js"
 
 export const nameLength = 40
@@ -14,6 +15,7 @@ export function readRoomNames(points) {
 }
 
 function suggestion(kinds, index) {
+  for (const kind of kinds) if (Object.hasOwn(kitchen, kind)) return "Kitchen"
   if (kinds.has("bed")) return "Bedroom"
   if (kinds.has("sofa")) return "Living Room"
   if (kinds.has("desk")) return "Office"

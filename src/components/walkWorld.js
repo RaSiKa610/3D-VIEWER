@@ -1,4 +1,4 @@
-import { angleOf, catalog, itemScale } from "./furniture.js"
+import { angleOf, itemDimensions, itemScale } from "./furniture.js"
 import { planGeometry, typicalWallHeight } from "./planGeometry.js"
 import { doorLayout } from "./openingParts.js"
 import { roomAt } from "./planFinishes.js"
@@ -46,7 +46,7 @@ export function createWalkWorld({ walls, furniture = [], imageWidth, imageHeight
     if (b.y - b.height / 2 < eye) obstacles.push(obstacle(b.x, b.z, b.angle, b.length, b.thickness))
   }
   const footprints = furniture.map(item => {
-    const size = itemScale(plan, item) * unit, design = catalog[item.kind]
+    const size = itemScale(plan, item) * unit, design = itemDimensions(item)
     return obstacle(item.x * width, item.y * depth, -angleOf(item), size * design.width, size * design.depth)
   })
   obstacles.push(...footprints)

@@ -97,7 +97,7 @@
   border: 1px solid var(--line); border-radius: 12px; }
 .floor-editor .live-3d { position: absolute; top: 9px; left: 10px; color: var(--muted);
   font-size: 11px; font-weight: 650; pointer-events: none; }
-.floor-tabs { display: flex; padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 10px; }
+.floor-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; background: #0f1012; border: 1px solid var(--line); border-radius: 10px; }
 .floor-tabs button { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px;
   min-height: 46px; font-size: 10px; font-weight: 700; border-radius: 7px; color: var(--muted); }
 .floor-tabs svg { width: 14px; }
@@ -129,6 +129,13 @@
   color: #161719; font-weight: 800; background: var(--orange); }
 .floor-editor .furnishings { min-width: 0; }
 .furnishings select { width: 100%; }
+.furnishings h3 { font-size: 12px; margin: 4px 0 0; color: #c3c6cc; }
+.furnishings label:has(select) { display: grid; gap: 6px; font-size: 12px; }
+.floor-details .furnishings [role=alert] { color: #ff957e; }
+.kitchen-feedback { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  padding: 6px 12px; background: #142d23; border: 1px solid #56b38b; color: #91efc4; font-size: 12px;
+  font-weight: 650; border-radius: 8px; pointer-events: none; text-align: center; }
+.kitchen-feedback[data-blocked=true] { background: #3d241f; color: #ffb8a6; border-color: #ad614e; }
 .furniture-heading { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .furnishings .furniture-heading h2 { margin: 0; }
 .furnishings .furniture-heading button { padding: 0; border: 0; background: none; color: #ff9964;

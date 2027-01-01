@@ -43,6 +43,9 @@ function profile(radius, rows) {
 
 const bevel = [[-0.5, 0.98, 0.97], [-0.4, 1, 1], [0.4, 1, 1], [0.5, 0.98, 0.97]]
 const shapes = {
+  solid: () => new THREE.BoxGeometry(1, 1, 1),
+  grain: () => new THREE.BoxGeometry(1, 1, 1),
+  disc: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
   leg: () => new THREE.CylinderGeometry(0.5, 0.31, 1, 10),
   wood: () => profile(0.07, bevel),
   oval: () => profile(0.44, bevel),
@@ -118,8 +121,8 @@ export function createFurnitureMeshes(scene) {
       scene.remove(old)
       old.dispose()
     }
-    const timber = ["wood", "leg", "oval"].includes(shape)
-    const material = timber ? wood : shape === "metal" ? metal : fabric
+    const timber = ["wood", "leg", "oval", "grain"].includes(shape)
+    const material = timber ? wood : ["metal", "solid", "disc"].includes(shape) ? metal : fabric
     if (timber && !wood.map) wood.map = woodTexture()
     if (material === fabric && !fabric.map) {
       fabric.map = texture(64, weave)

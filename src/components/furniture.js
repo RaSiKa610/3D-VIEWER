@@ -1,3 +1,5 @@
+import { kitchen, kitchenOptions, moduleParts } from "./kitchen.js"
+
 // Dimensions are relative to a 1,000-unit drawing. All profiles stay inside
 // the same footprint used by the SVG editor and previously saved layouts.
 const walnut = "#764831", linen = "#fff4df", ink = "#282833", brass = "#e5b067"
@@ -43,6 +45,7 @@ function design(label, color, parts) {
 }
 
 export const catalog = {
+  ...kitchen,
   sofa: design("Sofa", "#79ad99", couch(3)),
   armchair: design("Armchair", "#d99267", couch(1)),
   table: design("Dining table", "#d7a46c", table(136, 76, 38)),
@@ -97,16 +100,27 @@ export const catalog = {
 export const itemLimit = 150
 export const angleOf = item => item.rotation * Math.PI / 180
 
+export function itemDimensions(item) {
+  const design = catalog[item.kind]
+  if (!design.kitchen) return design
+  return { ...design, width: design.width * (item.span ?? 100) / 100,
+    height: item.upper && item.upper !== "none" ? 110 : design.height }
+}
+
+export function itemParts(item) {
+  return catalog[item.kind].kitchen ? moduleParts(item) : catalog[item.kind].parts
+}
+
 export function itemScale(plan, item) {
   const { imageWidth: w, imageHeight: h } = plan
-  const { width, depth } = catalog[item.kind]
+  const { width, depth } = itemDimensions(item)
   // Reserve space for all rotations, including very narrow drawings.
   const unit = Math.min(Math.max(w, h) / 1000, Math.min(w, h) / (2 * Math.hypot(width, depth)))
   return unit * item.scale / 100
 }
 
 export function placeItem(plan, item, point) {
-  const { width, depth } = catalog[item.kind]
+  const { width, depth } = itemDimensions(item)
   const scale = itemScale(plan, item)
   const sin = Math.abs(Math.sin(angleOf(item))), cos = Math.abs(Math.cos(angleOf(item)))
   const dx = (cos * width + sin * depth) * scale / (2 * plan.imageWidth)
@@ -115,18 +129,21 @@ export function placeItem(plan, item, point) {
 }
 
 export function newItem(kind) {
-  return { kind, scale: 100, rotation: 0, color: catalog[kind].color }
+  const design = catalog[kind]
+  const extra = design.kitchen ? kitchenOptions(design, { upper: kind === "stove" ? "hood" : "none" }) : {}
+  return { kind, scale: 100, rotation: 0, color: design.color, ...extra }
 }
 
 export function readFurniture(items, plan, precise = false) {
   if (!Array.isArray(items) || items.length > itemLimit) throw new Error("Invalid furniture list.")
-  return items.map(({ kind, color, scale, rotation, x, y }) => {
+  return items.map(({ kind, color, scale, rotation, x, y, ...options }) => {
     if (typeof kind !== "string" || !Object.hasOwn(catalog, kind) ||
         typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
         !Number.isInteger(rotation) || rotation < 0 || rotation >= 360 ||
         !(precise ? Number.isFinite(scale) : Number.isInteger(scale)) || scale < 25 || scale > 200 ||
         ![x, y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error("Invalid item.")
-    return placeItem(plan, { kind, color, scale, rotation }, { x, y })
+    const extra = catalog[kind].kitchen ? kitchenOptions(catalog[kind], options) : {}
+    return placeItem(plan, { kind, color, scale, rotation, ...extra }, { x, y })
   })
 }
 
@@ -135,7 +152,7 @@ export function furnitureBoxes(items, plan) {
   return items.flatMap((item, itemIndex) => {
     const a = angleOf(item), c = Math.cos(a), s = Math.sin(a)
     const scale = itemScale(plan, item) * unit
-    return catalog[item.kind].parts.map(p => ({
+    return itemParts(item).map(p => ({
       itemIndex, shape: p.shape, shade: p.shade, color: p.color ?? item.color, angle: -a,
       x: item.x * plan.imageWidth * unit + (p.x * c - p.z * s) * scale,
       z: item.y * plan.imageHeight * unit + (p.x * s + p.z * c) * scale,

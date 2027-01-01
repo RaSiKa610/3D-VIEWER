@@ -1,4 +1,4 @@
-import { angleOf, catalog, itemScale } from "./furniture.js"
+import { angleOf, itemDimensions, itemScale } from "./furniture.js"
 
 export const stairColors = { oak: "#bf8651", walnut: "#80533e", stone: "#aba9a5" }
 export const defaultStair = { x: 0.5, y: 0.5, run: 22, width: 7, steps: 15, rotation: 0, finish: "oak" }
@@ -94,7 +94,7 @@ export function stairConflict(stair, plan, levels, active) {
         a + pad, b + pad)) return "Check the wall clearance on Floor " + (i + 1) + "."
     }
     for (const item of levels[i].furniture) {
-      const shape = catalog[item.kind], size = itemScale(plan, item) * unit / 2
+      const shape = itemDimensions(item), size = itemScale(plan, item) * unit / 2
       const c = Math.abs(Math.cos(angleOf(item))), s = Math.abs(Math.sin(angleOf(item)))
       if (Math.abs(item.x * w - x) < a + size * (c * shape.width + s * shape.depth) &&
           Math.abs(item.y * d - z) < b + size * (s * shape.width + c * shape.depth)) {

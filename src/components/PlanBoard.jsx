@@ -4,7 +4,7 @@ import { positionRoomTags } from "./roomLabels"
 import { Maximize, Minus, Plus } from "lucide-react"
 import { dragWall, endpoint, snapPoint, wallLength, wallLimit } from "./floorEditing"
 import { moveGuides, pointGuides, wallReferences } from "./wallGuides"
-import { placeItem } from "./furniture"
+import { placement } from "./kitchenLayout"
 import { FurnitureSymbol } from "./Furniture.jsx"
 import { dimension } from "./planMeasurements"
 import SurfaceDrawing from "./SurfaceDrawing"
@@ -109,6 +109,10 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
     return () => observer.disconnect()
   }, [])
   const pixel = viewport?.width && viewport.height ? Math.max(width / viewport.width, height / viewport.height) : 0
+  const context = { plan, walls, items, flights, tolerance: snapping ? Math.min(13 * pixel, size * 0.028) : 0 }
+  const ghost = placing && hover && placement(placing, hover, context)
+  const [dragInfo, setDragInfo] = useState(null)
+  const feedback = ghost || dragInfo
   const tagHost = useRef(null)
   useLayoutEffect(() => {
     if (!tags || !pixel) return
@@ -148,7 +152,7 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
       if (placing && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return
       const itemIndex = placing ? items.length : Number(piece.dataset.item)
       const item = placing ?? items[itemIndex]
-      gesture.current = { pointer: event.pointerId, item, matrix, from: point, adding: !!placing }
+      gesture.current = { pointer: event.pointerId, itemIndex, item, matrix, from: point, adding: !!placing }
       svg.current.setPointerCapture(event.pointerId)
       if (!placing) furniture.select(itemIndex)
       else setHover(point)
@@ -199,7 +203,9 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
       if (g.adding) setHover(p)
       else {
         const offset = { x: g.item.x + p.x - g.from.x, y: g.item.y + p.y - g.from.y }
-        g.next = placeItem(plan, g.item, offset)
+        const result = placement(g.item, offset, context, g.itemIndex)
+        setDragInfo(result)
+        g.next = result.error ? null : result.pieces[0]
         furniture.preview(g.next)
       }
       return
@@ -236,10 +242,13 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
     gesture.current = null
     if (g.stair) return
     if (g.item) {
-      setHover(null)
+      setDragInfo(null)
       furniture.preview(null)
+      const point = position(event, g.matrix)
+      const result = !canceled && g.adding && placing && placement(placing, point, context)
+      setHover(result?.error ? point : null)
       if (canceled) return
-      if (g.adding && placing) furniture.add(placeItem(plan, placing, position(event, g.matrix)))
+      if (result && !result.error) furniture.add(result.pieces)
       else if (g.next) furniture.change(g.next)
       return
     }
@@ -311,7 +320,8 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
         <g pointerEvents={draw || measuring || materials ? "none" : undefined} opacity={measuring || materials ? 0.42 : 1}>
           {items.map((item, index) => <FurnitureSymbol key={index} item={item} index={index}
             selected={furniture.active === index} plan={plan}/>)}
-          {placing && hover && <FurnitureSymbol item={placeItem(plan, placing, hover)} plan={plan} preview/>}
+          {ghost && ghost.pieces.map((item,i) => <FurnitureSymbol key={"ghost"+i} item={item}
+            plan={plan} preview={ghost.error ? "#ff645c" : ghost.snapped ? "#49ff9e" : "#ffffff"}/>)}
         </g>
         {flights.map(f => <g key={f.destination} data-stair={f.up ? "up" : undefined}
           pointerEvents={f.up && !measuring && !materials && !draw && !placing ? "auto" : "none"}
@@ -344,6 +354,8 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
           {...{ walls, plan, selected, scale, rooms, traced, pixel }}/>}
       </svg>
       <RoomTags tags={tags} ref={tagHost}/>
+      {(feedback?.error || feedback?.snapped) && <span className="kitchen-feedback" role="status"
+        data-blocked={!!feedback.error}>{feedback.error || "Snapped"}</span>}
       <div className="plan-zoom">
         <button aria-label="Zoom out" disabled={view.zoom === 1} onClick={() => zoom(1 / 1.4)}><Minus/></button>
         <span>{Math.round(view.zoom * 100)}%</span>

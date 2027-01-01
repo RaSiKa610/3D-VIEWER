@@ -8,7 +8,7 @@ import { createPlanLights } from "./planLights"
 import LightPlacement from "./LightPlacementOverlay.jsx"
 import { frameCeiling } from "./lightPlacement"
 import { createOpeningMeshes } from "./openingMeshes"
-import { angleOf, catalog, furnitureBoxes } from "./furniture"
+import { angleOf, itemDimensions, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
 import { plainPlan } from "./planFinishes"
 import { createPlanSurfaces } from "./planSurfaceMeshes"
@@ -144,7 +144,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     const furnishings = createFurnitureMeshes(scene)
     const fixtures = createOpeningMeshes(scene)
     let stairs, previousFlights, lid, stairViews
-    let pickups = [], inspectingIndex = null, inspectedScale
+    let pickups = [], inspectingIndex = null
     let meshes, select, pickItem, pickSurface, start
     let pending = 0
     const tagPoint = new THREE.Vector3()
@@ -180,16 +180,15 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     }
     controls.addEventListener("change", draw)
     // Close-ups reuse this canvas and preserve the plan camera and layout.
-    function frame(index, piece, section) {
+    function frame(index, piece, section, nextRadius) {
       controls.maxPolarAngle = index === null ? Math.PI : Math.PI / 2 - 0.02
       controls.enablePan = index === null
       if (index !== null) {
         if (inspectingIndex === null) controls.saveState()
-        const design = piece && catalog[piece.kind]
+        const design = piece && itemDimensions(piece)
         const scale = section ? section.radius : piece.scale / 200
-        const ratio = scale / (inspectedScale || scale)
-        inspectedScale = scale
-        radius = section ? section.radius : Math.hypot(design.width, design.depth, design.height) * scale / 2
+        const ratio = nextRadius / radius
+        radius = nextRadius
         controls.minDistance = radius * 0.35
         if (index === inspectingIndex) {
           camera.position.sub(controls.target).multiplyScalar(ratio)
@@ -226,8 +225,10 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       const opening = inspect && !focus && geometry.openings.find(item => item.index === active && item.slot === (slot ?? 0))
       const section = opening && openingPreview(opening, centerX, centerZ)
       const index = focus ? activePiece : opening ? "opening:" + active + ":" + opening.slot : null
-      if (!meshes || inspectingIndex !== index || (focus && focus.scale / 200 !== inspectedScale) ||
-          (section && section.radius !== inspectedScale)) frame(index, focus, section)
+      const dimensions = focus && itemDimensions(focus)
+      const nextRadius = dimensions ? Math.hypot(dimensions.width, dimensions.depth, dimensions.height) * focus.scale / 400
+        : section ? section.radius : planRadius
+      if (!meshes || inspectingIndex !== index || nextRadius !== radius) frame(index, focus, section, nextRadius)
       const zoom = finishes.target ? 1.27 : 1
       if (camera.zoom !== zoom) {
         camera.zoom = zoom

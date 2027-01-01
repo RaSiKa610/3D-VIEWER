@@ -552,6 +552,7 @@ function Editor({ plan, demo, walkDemo }) {
               onClick={() => setSnapping(!snapping)}><Magnet/>Snap</button>
           </div>}
           <PlanBoard key={active} plan={plan} walls={walls} selected={selected} select={select} activeSlot={activeSlot} draw={draw}
+            referenceWalls={history.walls}
             flights={flights} editStair={() => { select(null); setPanel("floors") }}
             moveStair={(stair, gesture) => dispatch({ stair, gesture })}
             measuring={measuring} scale={scale} rooms={detect && areas ? result?.rooms : null} lengths={lengths}
@@ -570,7 +571,8 @@ function Editor({ plan, demo, walkDemo }) {
             : placing ? "Place " + catalog[placing.kind].label.toLowerCase() + " · R to rotate · Esc to cancel"
             : activeItem !== null ? "Drag to move · R to rotate · Delete to remove"
             : panel === "furniture" ? "Choose furniture to place or drag a piece to move it."
-            : draw ? "Drag to draw a wall." : selected === null
+            : draw ? snapping ? "Drag to draw. Green guides show alignment, parallel walls and right angles."
+            : "Drag to draw freely. Turn on Snap for alignment guides." : selected === null
             ? "Select a wall or drag empty space to pan when zoomed in."
             : activeSlot !== null ? "Drag the opening along its wall · Delete removes this opening"
             : "Drag a wall or its endpoints. Turn off Snap to detach corners."}</p>

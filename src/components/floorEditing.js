@@ -49,11 +49,11 @@ export function snapPoint(point, plan, walls, tolerance, anchor, skip) {
   return best ?? { x: px, y: py }
 }
 
-export function dragWall(walls, index, end, from, to, plan, tolerance) {
+export function dragWall(walls, index, end, from, to, plan, tolerance, resolved = false) {
   const wall = walls[index]
   let moved
   if (end) {
-    const point = snapPoint(to, plan, walls, tolerance, endpoint(wall, 3 - end), wall)
+    const point = resolved ? to : snapPoint(to, plan, walls, tolerance, endpoint(wall, 3 - end), wall)
     moved = { ...wall, ["x" + end]: point.x, ["y" + end]: point.y }
   } else {
     const dx = clamp(to.x - from.x, -Math.min(wall.x1, wall.x2), 1 - Math.max(wall.x1, wall.x2))

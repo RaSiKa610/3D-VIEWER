@@ -35,7 +35,7 @@ function rect(x, y, w, h, a = 0) {
   const dy = (h * Math.abs(c) + w * Math.abs(s)) / 2
   return { x, y, w, h, c, s, left: x - dx, right: x + dx, top: y - dy, bottom: y + dy }
 }
-function bounds(item, plan) {
+export function bounds(item, plan) {
   const { width, depth } = itemDimensions(item)
   const unit = itemScale(plan, item)
   return rect(item.x * plan.imageWidth, item.y * plan.imageHeight, width * unit, depth * unit, angleOf(item))
@@ -103,7 +103,7 @@ function align(a, blocks, tolerance) {
 }
 
 export function placement(tool, point, { plan, walls, items, flights = [], tolerance = 0 }, skip = -1) {
-  const layout = layouts[tool.layout]
+  const layout = tool.preset ?? layouts[tool.layout]
   if (!layout && !catalog[tool.kind].kitchen) return { pieces: [placeItem(plan,tool,point)] }
   const { imageWidth: w, imageHeight: h } = plan
   const size = Math.max(w,h), unit = size * tool.scale / 100000
@@ -113,18 +113,27 @@ export function placement(tool, point, { plan, walls, items, flights = [], toler
   const [dx,dy] = tolerance && tool.rotation % 90 === 0 ? align(box, blocks, tolerance) : [0,0]
   const x = box.x + Math.max(-box.left, Math.min(w-box.right,dx))
   const y = box.y + Math.max(-box.top, Math.min(h-box.bottom,dy))
-  const pieces = layout ? layout.pieces.map(([kind,u,v,rotation = 0,upper = "none"]) => {
+  function transform(item, u, v) {
     const a = (u-layout.width/2)*unit, b = (v-layout.depth/2)*unit
-    return { ...newItem(kind), upper, scale: tool.scale, rotation: (tool.rotation+rotation)%360,
+    return { ...item, rotation: (tool.rotation+item.rotation)%360,
       x: (x + a*box.c - b*box.s)/w, y: (y + a*box.s + b*box.c)/h }
-  }) : [{ ...tool, x: x/w, y: y/h }]
+  }
+  let pieces
+  if (tool.preset) {
+    pieces = layout.pieces.map(item => transform({
+      ...item, scale: Math.min(200, Math.max(25, item.scale * tool.scale / 100)),
+    }, item.x, item.y))
+  } else if (layout) {
+    pieces = layout.pieces.map(([kind,u,v,rotation = 0,upper = "none"]) =>
+      transform({ ...newItem(kind), upper, scale: tool.scale, rotation }, u, v))
+  } else pieces = [{ ...tool, x: x/w, y: y/h }]
   let error
   if (items.length + pieces.length - Number(skip >= 0) > itemLimit) error = "Furniture limit reached."
   for (const p of pieces) {
     if (error) break
     const b = bounds(p,plan)
     if (b.left < -1e-6 || b.right > w+1e-6 || b.top < -1e-6 || b.bottom > h+1e-6 ||
-        (layout && itemScale(plan,p) < unit - 1e-6)) error = "Layout too large. Reduce the size."
+        (tool.layout && itemScale(plan,p) < unit - 1e-6)) error = "Layout too large. Reduce the size."
     else {
       const hit = blocks.find(other => overlaps(b,other))
       if (hit) error = hit.door ? "Leave the doorway clear." : hit.wall ? "Move clear of the wall." : "Choose an empty spot."

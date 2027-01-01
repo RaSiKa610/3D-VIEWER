@@ -3,6 +3,7 @@ import { Copy, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
 import { catalog, itemDimensions, itemParts, itemLimit, itemScale, newItem } from "./furniture"
 import { kitchen, upperLabels, worktops } from "./kitchen"
 import { kitchenTool, layouts, moduleScale } from "./kitchenLayout"
+import KitchenPresets from "./KitchenPresets"
 import { dimension } from "./planMeasurements"
 import DisplaySlider from "./DisplaySlider"
 import { FurnitureDimensions } from "./FloorMeasures.jsx"
@@ -61,6 +62,25 @@ function LayoutPicker({ items, placing, onPlace, size }) {
   </>
 }
 
+function PresetPreview({ preset, plan, rotation }) {
+  const { width, depth, pieces } = preset
+  const [w,h] = rotation % 180 ? [depth,width] : [width,depth]
+  const unit = Math.max(plan.imageWidth, plan.imageHeight) / 1000
+  return <svg className="preset-preview" role="img" aria-label="Imported kitchen layout"
+    viewBox={`${-w/2} ${-h/2} ${w} ${h}`}>
+    <g transform={`rotate(${rotation})`}>
+      {pieces.map((piece,i) => {
+        const { width: x, depth: y } = itemDimensions(piece)
+        return <g key={i} transform={`translate(${piece.x-width/2} ${piece.y-depth/2}) rotate(${piece.rotation}) scale(${itemScale(plan,piece)/unit})`}>
+          <title>{catalog[piece.kind].label}</title>
+          <rect x={-x/2} y={-y/2} width={x} height={y} fill={piece.color} stroke="#15171a" strokeWidth="1"/>
+          <path d={`M${-x/2+2} ${y/2-3}h${x-4}`} stroke="#ff945c" strokeWidth="3"/>
+        </g>
+      })}
+    </g>
+  </svg>
+}
+
 function KitchenSettings({ item, update, applyFinish }) {
   const options = kitchen[item.kind].upper
   return <>
@@ -91,7 +111,9 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
   const item = items[active]
   const full = items.length >= itemLimit
   const size = modular ? moduleScale(plan, walls, scale) : 100
-  const layout = layouts[placing?.layout]
+  const preset = placing?.preset
+  const layout = preset ?? layouts[placing?.layout]
+  const sideways = placing?.rotation % 180 === 90
   const unit = Math.max(plan.imageWidth, plan.imageHeight) * (placing?.scale ?? size) / 100000
   const update = patch => change({ ...item, ...patch }, drag.current)
   return (
@@ -101,6 +123,7 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         {item && <button onClick={() => select(null)}><Plus/>Add another</button>}
         {placing && <button onClick={() => onPlace(null)}><X/>Cancel</button>}
       </div>
+      {modular && !placing && <KitchenPresets {...{ plan, walls, items, scale, onPlace }}/>}
       {items.length > 0 && <select aria-label="Selected furniture" value={active ?? ""}
         onChange={e => select(e.target.value === "" ? null : Number(e.target.value))}>
         <option value="">Placed items ({items.length})</option>
@@ -137,19 +160,25 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
         <p>{editing ? "Drag to move. Press R to rotate." : "Switch to Edit 2D to move this item."}</p>
       </> : <>
         <p role="status">{full ? "Furniture limit reached. Delete an item to add another." :
-          layout ? layout.label + " · " + dimension(layout.width*unit,scale) + " × " + dimension(layout.depth*unit,scale) + ". Tap the plan to place all units." :
+          layout ? layout.label + " · " + dimension((sideways ? layout.depth : layout.width)*unit,scale) + " × " +
+            dimension((sideways ? layout.width : layout.depth)*unit,scale) + ". Tap the plan to place " +
+            layout.pieces.length + (layout.pieces.length === 1 ? " unit." : " units.") :
           placing ? "Tap the plan to place the " + catalog[placing.kind].label.toLowerCase() + "." :
           modular ? "Choose a layout or a single unit. Select any counter to customize what goes above it." :
           "Choose a piece, then tap the 2D plan to place it."}</p>
         {modular && placing && <>
-          <DisplaySlider label="Size" min={25} max={200} value={Math.round(placing.scale)}
-            onChange={scale => onPlace({ ...placing, scale })}/>
+          {preset && <PresetPreview preset={preset} plan={plan} rotation={placing.rotation}/>}
+          {preset && <p>{preset.adjusted ? "Scaled to fit the editor’s size limits. Check dimensions before placing."
+            : preset.measured ? "100% preserves the original measurements."
+            : "Size estimated from the plans. Check the preview before placing."}</p>}
+          {(!preset || preset.min < preset.max) && <DisplaySlider label="Size" min={preset?.min ?? 25} max={preset?.max ?? 200}
+            value={Math.round(placing.scale)} onChange={scale => onPlace({ ...placing, scale })}/>}
           <button className="inspect-piece" onClick={() => onPlace({ ...placing, rotation: (placing.rotation + 90) % 360 })}>
             <RotateCw/>Rotate 90° · {placing.rotation}°
           </button>
         </>}
-        {modular && <LayoutPicker {...{ items, placing, onPlace, size }}/>}
-        <div className="item-grid">
+        {modular && !preset && <LayoutPicker {...{ items, placing, onPlace, size }}/>}
+        {!preset && <div className="item-grid">
           {Object.entries(catalog).filter(([,design]) => !!design.kitchen === modular).map(([kind, design]) => (
             <button key={kind} disabled={full} aria-pressed={placing?.kind === kind}
               onClick={() => onPlace(placing?.kind === kind ? null : { ...newItem(kind), scale: size })}>
@@ -159,7 +188,7 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
               {design.label}
             </button>
           ))}
-        </div>
+        </div>}
       </>}
     </div>
   )

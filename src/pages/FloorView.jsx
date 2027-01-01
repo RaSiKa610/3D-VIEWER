@@ -127,6 +127,7 @@ function WallSettings({ plan, walls, selected, select, change, remove, scale, in
 
 const empty = []
 const furnishedPlan = { ...samplePlan, furniture: sampleFurniture }
+const kitchenHouse = { ...samplePlan, furniture: sampleFurniture.slice(0, 10) }
 const styledPlan = {
   ...furnishedPlan,
   walls: samplePlan.walls.map((wall, i) => i === 0 ? { ...wall, finish: preset("brick") } : wall),
@@ -200,7 +201,7 @@ const kitchenPlan = { ...kitchenRoom, furniture: placement(kitchenTool(null, 200
   .map(item => item.kind === "island" ? { ...item, y: 430/700, finish: "wood", color: "#ba865a" } : item) }
 
 function Editor({ plan, demo, walkDemo, tourDemo }) {
-  const kitchenDemo = plan === kitchenPlan || plan === kitchenRoom
+  const kitchenDemo = plan === kitchenPlan || plan === kitchenRoom || plan === kitchenHouse
   const showOpenings = plan === openingPlan && !walkDemo
   const multi = plan === multiPlan
   const [walking, setWalking] = useState(walkDemo || tourDemo)
@@ -715,6 +716,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
             : "Tap at least three corners around a room. Turn off Snap to trace freely."
             : measuring ? scale ? "Select a wall to check its length. Switch to Walls to edit."
             : "Select a wall and enter its known length to set the scale."
+            : placing?.preset ? "Tap a clear spot to add your kitchen · R to rotate · Esc to cancel"
             : placing ? "Place " + (placing.layout ? layouts[placing.layout].label + " kitchen" : catalog[placing.kind].label.toLowerCase()) + " · R to rotate · Esc to cancel"
             : activeItem !== null ? "Drag to move · R to rotate · Delete to remove"
             : modular ? "Choose a layout or drag a unit. Orange arrows show the front."
@@ -734,7 +736,7 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
+  const demo = sample === "kitchen-house" ? kitchenHouse : sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
     sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" || sample === "record" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>

@@ -121,33 +121,40 @@ export function saveBuilding(plan, state) {
   return new Blob([JSON.stringify(data)], { type: "application/json" })
 }
 
+const levelBytes = 2 * 1024 * 1024
+
+export async function readPlanFile(file) {
+  if (file.size > levelBytes * floorLimit) throw new Error()
+  const data = JSON.parse(await file.text())
+  if (![7, 8, 9].includes(data.version) && file.size > levelBytes) throw new Error()
+  return data
+}
+
 export async function readFloorPlan(file) {
   try {
-    const limit = 2 * 1024 * 1024
-    if (file.size > limit * floorLimit) throw new Error()
-    const data = JSON.parse(await file.text())
-    if (![7, 8, 9].includes(data.version)) {
-      if (file.size > limit) throw new Error()
-      return readLevel(data)
-    }
-    const { active, levels, type, imageWidth, imageHeight, calibration } = data
-    const roof = data.version >= 8 ? readRoof(data.roof) : undefined
-    const yard = data.version === 9 ? readYard(data.yard, { imageWidth, imageHeight }) : undefined
-    if (!Array.isArray(levels) || levels.length < (roof ? 1 : 2) || levels.length > floorLimit ||
-        !Number.isInteger(active) || !levels[active]) throw new Error()
-    const parsed = levels.map((level, i) => {
-      const floor = readLevel({ ...level, type, version: 6, imageWidth, imageHeight, calibration })
-      if (level.stair != null) {
-        if (i === levels.length - 1) throw new Error()
-        floor.stair = readStair(level.stair, floor)
-      }
-      return floorData(floor)
-    })
-    return { imageWidth, imageHeight, calibration, active, levels: parsed, ...parsed[active],
-      ...(roof && { roof }), ...(yard && { yard }) }
+    return parseFloorPlan(await readPlanFile(file))
   } catch {
     throw new Error("Choose a valid Bluaxoon floor plan JSON file.")
   }
+}
+
+export function parseFloorPlan(data) {
+  if (![7, 8, 9].includes(data.version)) return readLevel(data)
+  const { active, levels, type, imageWidth, imageHeight, calibration } = data
+  const roof = data.version >= 8 ? readRoof(data.roof) : undefined
+  const yard = data.version === 9 ? readYard(data.yard, { imageWidth, imageHeight }) : undefined
+  if (!Array.isArray(levels) || levels.length < (roof ? 1 : 2) || levels.length > floorLimit ||
+      !Number.isInteger(active) || !levels[active]) throw new Error()
+  const parsed = levels.map((level, i) => {
+    const floor = readLevel({ ...level, type, version: 6, imageWidth, imageHeight, calibration })
+    if (level.stair != null) {
+      if (i === levels.length - 1) throw new Error()
+      floor.stair = readStair(level.stair, floor)
+    }
+    return floorData(floor)
+  })
+  return { imageWidth, imageHeight, calibration, active, levels: parsed, ...parsed[active],
+    ...(roof && { roof }), ...(yard && { yard }) }
 }
 
 function readLevel(data) {

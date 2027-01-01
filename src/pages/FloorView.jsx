@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom"
 import { Box, Download, DraftingCompass, FilePlus2, Magnet, MousePointer2, PencilLine,
   Footprints, House, Layers, Lightbulb, PaintRoller, Play, Plus, Redo2, RotateCcw, Ruler, Sofa, Tags, Trash2, Trees, Undo2 } from "lucide-react"
 import FloorPlanViewer from "../components/FloorPlanViewer"
+import BuildingPreview from "../components/BuildingPreview"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
 import FloorLightingPanel, { WalkLighting } from "../components/FloorLightingPanel"
@@ -30,7 +31,34 @@ import { roomLabels, renameRoom } from "../components/roomLabels"
 import { RoomPanel } from "../components/RoomLabels.jsx"
 import "./floorEditor.css"
 
-const BuildingPreview = lazy(() => import("../components/BuildingPreview"))
+// Keep the editor and its unsaved history mounted if a preview fails.
+// Reset only a failed preview on mode changes so Walk can reuse the canvas.
+class FloorPreview extends Component {
+  state = { mode: this.props.mode, failed: false }
+
+  static getDerivedStateFromProps({ mode }, state) {
+    return state.mode === mode ? null : { mode, failed: false }
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    const { children, mode, back } = this.props
+    if (!this.state.failed) return children
+    return <section className="graphics-notice plan-notice">
+      <div role="alert">
+        <h2>{mode} preview unavailable</h2>
+        <p>Your edits are still here. Save the plan before refreshing the page.</p>
+      </div>
+      <div>
+        <button className="primary-btn" onClick={() => this.setState({ failed: false })}>Retry preview</button>
+        {back && <button className="secondary-btn" onClick={back}>Back to floor</button>}
+      </div>
+    </section>
+  }
+}
 
 function WallSettings({ plan, walls, selected, select, change, remove, scale, inspecting, inspect, slot, chooseSlot, removeOpening }) {
   const wall = walls[selected]
@@ -454,11 +482,12 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
       <aside className="floor-details">
         <div className="sidebar-header"><DraftingCompass/><h1>Floor plan</h1><span>{walls.length} walls</span></div>
         <div className="floor-scene">
-          {stacked ? <Suspense fallback={<p>Preparing building…</p>}>
-            <BuildingPreview plan={plan} levels={levels} gap={landscaping ? 0 : exterior ? roofGap : gap}
+          <FloorPreview mode={touring ? "Tour" : walking ? "Walk" : landscaping ? "Exterior" : exterior ? "Roof" : stacked ? "Building" : "Floor"}
+            back={walking ? exitWalk : stacked ? () => viewBuilding(false) : null}>
+          {stacked ? <BuildingPreview plan={plan} levels={levels} gap={landscaping ? 0 : exterior ? roofGap : gap}
               editor={landscaping ? yardEditor : null} facade={history.yard.facade}
               roomResults={roofRooms} roof={exterior ? history.roof : undefined}/>
-          </Suspense> : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
+          : <FloorPlanViewer walls={walls} imageWidth={plan.imageWidth} imageHeight={plan.imageHeight}
             tour={touring ? { active, explore: point => { setArrival(point); setTouring(false) } } : null}
             tags={!editing && !inspecting && !preview ? tags : null} walkLabels={showNames ? labels : null}
             flights={flights} levels={levels} travel={travel} arrival={arrival} ceilingFinish={history.roof.ceiling}
@@ -468,6 +497,7 @@ function Editor({ plan, demo, walkDemo, tourDemo }) {
             walkSite={walkSite} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
             onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
             finishPlacement={() => setLightPlacement(null)}/>}
+          </FloorPreview>
           {editing && <span className="live-3d">Live 3D</span>}
         </div>
         <div className="level-switch">

@@ -15,6 +15,7 @@ import { createPlanSurfaces } from "./planSurfaceMeshes"
 import { createStairMesh, disposeStairs } from "./stairMeshes"
 import { levelRise } from "./stairs"
 import { createCeiling, disposeCover, floorCover } from "./coverMeshes"
+import { createLandscape } from "./landscapeMeshes"
 import WebGLGuard from "./WebGLGuard"
 import { RoomTags } from "./RoomLabels.jsx"
 import { positionRoomTags } from "./roomLabels"
@@ -104,7 +105,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
     // ── Lighting ──────────────────────────────────────────────────────────────
     const lights = createPlanLights(scene, plan)
-    landscape.current = (createLandscape, { yard, elevation }) => {
+    landscape.current = ({ yard, elevation }) => {
       const site = createLandscape(scene, { imageWidth, imageHeight })
       site.root.position.set(centerX, -elevation, centerZ)
       site.update(yard)
@@ -380,11 +381,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
 
   useEffect(() => {
     if (!walkSite) return
-    let site, disposed = false
-    import("./landscapeMeshes").then(({ createLandscape }) => {
-      if (!disposed) site = landscape.current?.(createLandscape, walkSite)
-    })
-    return () => { disposed = true; site?.dispose() }
+    const site = landscape.current?.(walkSite)
+    return () => site?.dispose()
   }, [walkSite, imageWidth, imageHeight])
 
   useEffect(() => {

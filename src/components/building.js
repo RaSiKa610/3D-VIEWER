@@ -1,4 +1,4 @@
-import { defaultLighting } from "./floorLighting.js"
+import { defaultLighting, followMounts } from "./floorLighting.js"
 import { plainPlan } from "./planFinishes.js"
 import { defaultRoof } from "./roofSettings.js"
 import { defaultYard } from "./landscape.js"
@@ -51,6 +51,7 @@ export function editBuilding(state, action) {
     const floor = levels[index] ?? editorFloor()
     levels = levels.slice()
     levels[index] = { ...floor, walls: fit.walls, blueprint: fit.blueprint, outlines: [], roomNames: [],
+      lighting: followMounts(floor, floor, true),
       surfaces: { ...floor.surfaces, rooms: [] } }
     active = index
   } else if (type === "blank" || type === "duplicate") {
@@ -78,6 +79,7 @@ export function editBuilding(state, action) {
   } else {
     if ("calibration" in action) calibration = action.calibration
     const changed = editorFloor({ ...levels[active], ...action })
+    if (!action.lighting && (action.walls || action.furniture)) changed.lighting = followMounts(state, changed)
     if (active === levels.length - 1) changed.stair = null
     if (Object.keys(changed).some(key => changed[key] !== state[key])) {
       levels = levels.map((floor, i) => i === active ? changed : floor)

@@ -28,14 +28,15 @@ export function placementPoint(clientX, clientY, rect, plan) {
   return { x, y }
 }
 
-export function placementError(point, { plan, walls, lighting, moving, ceiling, materials }) {
+export function placementError(point, { plan, walls, lighting, moving, ceiling, materials, kind, snap }) {
   if (!point) return "Choose a spot inside the drawing."
   const { imageWidth, imageHeight } = plan
   const x = point.x * imageWidth, y = point.y * imageHeight
   if (materials.enclosed && roomAt(materials.rooms, x, y) === -1) return "Choose a spot inside a room."
   const size = Math.max(imageWidth, imageHeight)
-  const radius = ceiling * 0.075 * size / 500
-  for (const wall of walls) {
+  const radius = (snap?.height ?? ceiling) * (kind === "strip" ? 0.28 : kind === "chandelier" ? 0.16 : 0.075) * size / 500
+  for (const [index,wall] of walls.entries()) {
+    if (index === snap?.mount.wall) continue
     const dx = (wall.x2 - wall.x1) * imageWidth, dy = (wall.y2 - wall.y1) * imageHeight
     const a = x - wall.x1 * imageWidth, b = y - wall.y1 * imageHeight
     const length = dx * dx + dy * dy
@@ -45,8 +46,9 @@ export function placementError(point, { plan, walls, lighting, moving, ceiling, 
       return "Move a little farther from the wall."
     }
   }
-  if (lighting.lights.some((light, i) => i !== moving &&
-      Math.hypot(x - light.x * imageWidth, y - light.y * imageHeight) < 2 * radius)) {
+  if (lighting.lights.some((light, i) => i !== moving && light.kind !== "lamp" && !light.blocked &&
+      Math.hypot(x - light.x * imageWidth, y - light.y * imageHeight) < radius +
+        (light.height ?? ceiling) * (light.kind === "strip" ? 0.28 : light.kind === "chandelier" ? 0.16 : 0.075) * size / 500)) {
     return "There’s already a light here. Choose a clear spot."
   }
   return ""

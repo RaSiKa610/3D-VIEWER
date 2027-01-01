@@ -1,5 +1,6 @@
 import { useRef } from "react"
-import { Copy, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
+import { Copy, Lightbulb, Plus, RotateCcw, RotateCw, Scan, Trash2, X } from "lucide-react"
+import { hasLamp } from "./floorLighting"
 import { catalog, itemCategory, itemDimensions, itemParts, itemLimit, itemScale, newItem } from "./furniture"
 import { upperLabels, worktops } from "./kitchen"
 import { bathStyles, hardware } from "./bathroom"
@@ -180,7 +181,7 @@ function PieceIcon({ kind }) {
 }
 
 export function FurniturePanel({ items, active, placing, onPlace, select, change, remove, editing, inspect, inspecting,
-  plan, scale, walls, modular, bathroom, decorate, applyFinish, warning, category, coordinate }) {
+  plan, scale, walls, modular, bathroom, decorate, applyFinish, warning, category, coordinate, linkLamp, lampLinked, lightFull }) {
   const drag = useRef(null)
   const item = items[active]
   const full = items.length >= itemLimit
@@ -214,6 +215,9 @@ export function FurniturePanel({ items, active, placing, onPlace, select, change
           <Scan/>{inspecting ? "Return to layout" : "Inspect in 3D"}
         </button>
         {warning && <p role="alert">{warning}</p>}
+        {hasLamp(item) && <button disabled={!lampLinked && lightFull} onClick={() => linkLamp(active)}>
+          <Lightbulb/>{lampLinked ? "Lamp settings" : lightFull ? "Six lights in use" : "Turn on lamp"}
+        </button>}
         {scale && <FurnitureDimensions key={active + scale.unit} {...{ plan, item, scale }}
           resize={scale => change({ ...item, scale })}/>}
         <div onPointerDown={() => { drag.current = Symbol() }} onPointerUp={() => { drag.current = null }}

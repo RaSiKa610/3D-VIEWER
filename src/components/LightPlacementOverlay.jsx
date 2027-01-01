@@ -1,7 +1,8 @@
 import { useRef, useState } from "react"
 import { Check } from "lucide-react"
-import { lightLimit } from "./floorLighting"
-import { placementError, placementPoint } from "./lightPlacement"
+import { lightLimit, wallLight } from "./floorLighting"
+import { snapFixture } from "./lightMounts"
+import { placementError, placementFrame, placementPoint } from "./lightPlacement"
 
 // Keep the pointer preview in the DOM. Moving a mouse or finger doesn't
 // change the light list, orbit camera, undo history or GPU shadow maps.
@@ -9,20 +10,26 @@ export default function LightPlacement({ mode, selected, lighting, plan, walls, 
   const pointer = useRef(null), marker = useRef(null)
   const [message, setMessage] = useState("")
   const moving = mode === "move" ? selected : null
+  const kind = moving === null ? mode : lighting.lights[moving]?.kind
+  const mounted = wallLight(kind)
   const full = moving === null && lighting.lights.length >= lightLimit
   const size = Math.max(plan.imageWidth, plan.imageHeight)
   const dimensions = { width: 500 * plan.imageWidth / size, depth: 500 * plan.imageHeight / size }
 
   function preview(event) {
     const rect = event.currentTarget.getBoundingClientRect()
-    const point = placementPoint(event.clientX, event.clientY, rect, dimensions)
-    const error = placementError(point, { plan, walls, materials, lighting, moving, ceiling })
+    const cursor = placementPoint(event.clientX, event.clientY, rect, dimensions)
+    const snap = mounted && cursor ? snapFixture(cursor, kind, plan, walls) : null
+    const point = snap?.point ?? cursor
+    const error = mounted && !snap ? "Tap near a clear wall, away from windows and doors." :
+      placementError(point, { plan, walls, materials, lighting, moving, ceiling, kind, snap })
+    const frame = placementFrame(rect.width,rect.height,dimensions)
     const node = marker.current
     node.hidden = false
-    node.style.left = event.clientX - rect.left + "px"
-    node.style.top = event.clientY - rect.top + "px"
+    node.style.left = (snap ? frame.left + frame.width*point.x : event.clientX - rect.left) + "px"
+    node.style.top = (snap ? frame.top + frame.height*point.y : event.clientY - rect.top) + "px"
     node.classList.toggle("blocked", !!error)
-    return { point, error }
+    return { point, error, mount: snap?.mount ?? (kind === "chandelier" ? { kind } : {}) }
   }
   function cancel() {
     pointer.current = null
@@ -45,16 +52,16 @@ export default function LightPlacement({ mode, selected, lighting, plan, walls, 
       onLostPointerCapture={event => { if (pointer.current === event.pointerId) cancel() }}
       onPointerUp={event => {
         if (event.pointerId !== pointer.current) return
-        const { point, error } = preview(event)
+        const { point, error, mount } = preview(event)
         cancel()
         if (error) return setMessage(error)
-        onPlace(null, point.x, point.y)
+        onPlace(null, point.x, point.y, mount)
       }}>
       <span className="light-aim" hidden ref={marker}/>
     </div>
     <div className="placement-bar">
       <span role="status">{full ? "All six lights placed." : message ||
-        (moving === null ? "Tap to add lights" : "Tap to move light " + (moving + 1))}</span>
+        (mounted ? "Tap beside a wall" : moving === null ? "Tap to add lights" : "Tap to move light " + (moving + 1))}</span>
       <button onClick={done}><Check/>Done</button>
     </div>
   </>

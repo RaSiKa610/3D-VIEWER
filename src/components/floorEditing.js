@@ -164,7 +164,6 @@ function readLevel(data) {
   if (type !== "bluaxoon-floor" || ![1, 2, 3, 4, 5, 6].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
       ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
   if (version >= 4) plan.surfaces = readSurfaces(surfaces)
-  if (version >= 6) plan.lighting = readLighting(lighting)
   if (data.roomNames !== undefined) plan.roomNames = readRoomNames(data.roomNames)
   if (version >= 3 && calibration !== null) {
     if (!validCalibration(calibration)) throw new Error()
@@ -189,6 +188,7 @@ function readLevel(data) {
     if (count > openingLimit) throw new Error()
     return withOpenings(wall, list)
   })
+  if (version >= 6) plan.lighting = readLighting(lighting,plan)
   return plan
 }
 

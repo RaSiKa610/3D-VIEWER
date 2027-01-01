@@ -8,7 +8,8 @@ import WalkRecorder from "../components/WalkRecorder.jsx"
 import PlanBoard from "../components/PlanBoard"
 import SurfacePanel from "../components/SurfacePanel"
 import FloorLightingPanel, { WalkLighting } from "../components/FloorLightingPanel"
-import { defaultLighting, newLight, placeLight } from "../components/floorLighting"
+import { connectLamp, defaultLighting, hasLamp, lightLimit, newLight, placeLight } from "../components/floorLighting"
+import { mountedLights } from "../components/lightMounts"
 import OpeningControls from "../components/OpeningControls"
 import { openingOptions } from "../components/openingOptions"
 import { insertOpening, largestGap, openingLimit, openingSpace, wallOpenings, withOpenings } from "../components/wallOpenings"
@@ -235,9 +236,25 @@ const roomViews = {
   bedroom: { x: 353, z: 174, heading: 0.1, pitch: -0.34 },
   living: { x: 160, z: 175, heading: -0.06, pitch: -0.36 },
 }
+const eveningViews = {
+  bedroom: { ...roomViews.bedroom, pitch: -0.23 },
+  living: { x:149, z:186, heading:0.008, pitch:-0.05 },
+}
+
+const eveningHouse = {
+  ...interiorsHouse,
+  lighting: interiorsHouse.furniture.reduce((settings, piece, i) =>
+    hasLamp(piece) ? connectLamp(settings,interiorsHouse.furniture,i) : settings,
+  { ...defaultLighting, mode:"night", lights:[
+    { ...newLight(0.30,0.35), kind:"chandelier", brightness:65 },
+    { ...newLight(0.73,0.14), kind:"strip", wall:1, t:0.5, side:1, tone:"neutral", brightness:55 },
+    { ...newLight(0.535,0.48), kind:"sconce", wall:7, t:0.83, side:1, brightness:65 },
+  ] }),
+}
 
 function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
-  const interiorDemo = plan === interiorsHouse
+  const evening = plan === eveningHouse
+  const interiorDemo = plan === interiorsHouse || evening
   const bathDemo = plan === bathroomPlan || plan === bathroomHouse
   const kitchenDemo = plan === kitchenPlan || plan === kitchenRoom || plan === kitchenHouse
   const showOpenings = plan === openingPlan && !walkDemo
@@ -256,7 +273,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const [overview, setOverview] = useState(plan === buildingPlan)
   const [gap, setGap] = useState(55)
   const [roofGap, setRoofGap] = useState(0)
-  const [arrival, setArrival] = useState(interiorDemo && walkDemo ? roomViews[collection] :
+  const [arrival, setArrival] = useState(interiorDemo && walkDemo ? (evening ? eveningViews : roomViews)[collection] :
     plan === bathroomPlan && walkDemo ? bathView : null)
   const below = levels[active - 1]?.stair, lowerWalls = levels[active - 1]?.walls
   const flights = useMemo(() => linkedFlights(plan, active, below, lowerWalls, history.stair, history.walls),
@@ -268,7 +285,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const [selected, setSelected] = useState(showOpenings || multi ? 5 : null)
   const [pickedSlot, setPickedSlot] = useState(multi ? 1 : null)
   const scale = history.calibration
-  const [panel, setPanel] = useState(interiorDemo ? collection : bathDemo ? "bathroom" : kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
+  const [panel, setPanel] = useState(evening ? "lights" : interiorDemo ? collection : bathDemo ? "bathroom" : kitchenDemo ? "kitchen" : plan === labelPlan ? "rooms" : plan.yard ? "yard" : plan.roof ? "roof" : plan.levels ? "floors" : plan.lighting ? "lights" : plan === openingPlan || multi ? "walls" :
     plan.surfaces ? "materials" : scale ? "measure" : initial.furniture.length ? "furniture" : "walls")
   const exterior = (panel === "roof" || panel === "yard") && !walking && !editing
   const landscaping = exterior && panel === "yard"
@@ -292,11 +309,11 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   function changeLight(settings, gesture) {
     dispatch({ lighting: settings, gesture })
   }
-  function pickLight(index, x, y) {
+  function pickLight(index, x, y, mount) {
     if (index !== null) return chooseLight(index)
     if (!lightPlacement) return
-    const adding = lightPlacement === "add"
-    const next = placeLight(lighting, adding ? "add" : activeLight, x, y)
+    const adding = lightPlacement !== "move"
+    const next = placeLight(lighting, adding ? "add" : activeLight, x, y, mount)
     if (next === lighting) return
     changeLight(next)
     if (adding) setLightIndex(next.lights.length - 1)
@@ -362,6 +379,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const items = itemPreview ? history.furniture.map((item, i) => i === activeItem ? itemPreview : item) : history.furniture
   const [preview, setPreview] = useState(null)
   const walls = preview ?? history.walls
+  const renderedLights = useMemo(() => mountedLights(lighting,plan,walls,items),[lighting,plan,walls,items])
   const slot = Math.min(pickedSlot ?? 0, wallOpenings(walls[selected]).length - 1)
   const activeSlot = panel === "walls" && slot >= 0 ? slot : null
 
@@ -390,6 +408,19 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     setPlacing(null)
     setActiveItem(index)
   }, [history.furniture])
+
+  function linkLamp(item) {
+    const found = lighting.lights.findIndex(light => light.item === item)
+    if (found < 0) {
+      const next = connectLamp(lighting,history.furniture,item)
+      if (next === lighting) return
+      changeLight(next)
+    }
+    select(null)
+    setPanel("lights")
+    setEditing(false)
+    chooseLight(found < 0 ? lighting.lights.length : found)
+  }
 
   function floorAction(action) {
     setPickedRoom(0)
@@ -558,7 +589,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(interiorDemo && interior && !active ? roomViews[panel] :
+    setArrival(evening && lightingPanel && !active ? eveningViews[collection] :
+      interiorDemo && interior && !active ? roomViews[panel] :
       (bathDemo || interiorDemo) && bathroom && !active ? bathView : null)
     setEditing(false)
     setPreview(null)
@@ -584,7 +616,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
             selected={selected} activeSlot={activeSlot} onSelect={select} furniture={items} activeItem={activeItem} onItem={selectItem}
             inspecting={inspecting} materials={materials} walking={walking} scale={scale}
             walkDemo={plan === buildingPlan ? "stairs" : walkDemo && !bathDemo && !interiorDemo ? "door" : null}
-            walkSite={walkSite} lighting={lighting} selectedLight={lightingPanel ? activeLight : null}
+            walkSite={walkSite} lighting={renderedLights} selectedLight={lightingPanel ? activeLight : null}
             onLightPick={lightingPanel ? pickLight : null} placement={lightingPanel ? lightPlacement : null}
             finishPlacement={() => setLightPlacement(null)}/>}
           </FloorPreview>
@@ -658,6 +690,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
           dispatch={dispatch} gap={roofGap} setGap={setRoofGap}/>
           : panel === "floors" ? <FloorPanel {...{ plan, history, dispatch, gap, setGap, stacked }} act={floorAction} setView={viewBuilding}/>
           : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
+          items={items} linkLamp={linkLamp} mounted={renderedLights.lights}
           choose={chooseLight} change={changeLight} placing={lightPlacement} place={setLightPlacement}/>
           : painting ? <SurfacePanel {...{ walls, materials, scale, editing, labels }} setTarget={setSurface} change={changeFinish}/>
           : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo, labels }}
@@ -665,6 +698,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
           : furnishing || modular || bathroom ? <FurniturePanel plan={plan} scale={scale} items={items} active={activeItem} select={selectItem} placing={placing}
           {...{ walls, modular, bathroom, applyFinish, warning }}
+          linkLamp={linkLamp} lampLinked={lighting.lights.some(light => light.item === activeItem)}
+          lightFull={lighting.lights.length >= lightLimit}
           category={panel} coordinate={interior && furnitureRoom >= 0 ? coordinate : null}
           decorate={bathroom && furnitureRoom >= 0 && (surfaces.rooms.length < roomLimit || byRoom.has(furnitureRoom)) ? decorate : null}
           inspecting={inspecting} inspect={() => { setEditing(false); setInspecting(!inspecting) }}
@@ -798,13 +833,14 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = ["interiors","bedroom","living"].includes(sample) ? interiorsHouse :
+  const demo = ["evening","evening-walk","evening-bedroom"].includes(sample) ? eveningHouse :
+    ["interiors","bedroom","living"].includes(sample) ? interiorsHouse :
     sample === "bathroom" || sample === "bathroom-walk" ? bathroomPlan : sample === "bathroom-empty" ? bathroomHouse :
     sample === "kitchen-house" ? kitchenHouse : sample === "kitchen" ? kitchenPlan : sample === "kitchen-empty" ? kitchenRoom :
     sample === "tour" || sample === "rooms" ? labelPlan : sample === "exterior" ? exteriorPlan : sample === "roof" ? roofPlan : sample === "building" || sample === "stairs" || sample === "record" ? buildingPlan : sample === "lighting" ? lightingPlan : sample === "multiple" ? multiPlan : sample === "openings" || sample === "walk" ? openingPlan : sample === "studio" ? samplePlan :
     sample === "furnished" ? furnishedPlan : sample === "materials" ? styledPlan : null
   if (!demo && !plan) return <Navigate to="/floor-upload" replace/>
   return <Editor key={demo ? sample : "plan"} plan={demo ?? plan} demo={!!demo} tourDemo={sample === "tour"}
-    collection={sample === "living" ? "living" : "bedroom"}
-    walkDemo={["walk","stairs","record","bathroom-walk","bedroom","living"].includes(sample)}/>
+    collection={sample === "living" || sample === "evening" || sample === "evening-walk" ? "living" : "bedroom"}
+    walkDemo={["walk","stairs","record","bathroom-walk","bedroom","living","evening-walk","evening-bedroom"].includes(sample)}/>
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three"
-import { defaultLighting, lightLimit, tones } from "./floorLighting.js"
+import { defaultLighting, lightLimit, tones, wallLight } from "./floorLighting.js"
+import { fixtureAssets, fixtureModel } from "./fixtureModels.js"
 
 const skies = {
   day: { sky: 0xc3d8e6, background: 0x111111, ambient: 0xfff9f1, ground: 0xe3d6cb, bounce: 1.35,
@@ -10,17 +11,15 @@ const skies = {
     key: 0x8bb4ff, power: 0.45, elevation: 39, fill: 0xa7c1ff, fillPower: 0.16 },
 }
 
-function ceilingFixture(scene, disk, rim) {
+function fixture(scene, assets) {
   const spot = new THREE.SpotLight(0xffffff, 0, 0, Math.PI * 0.36, 0.78, 2)
   spot.castShadow = true
   spot.shadow.autoUpdate = false
   spot.shadow.needsUpdate = true
   spot.shadow.mapSize.set(256, 256)
   spot.shadow.bias = -0.0003
-  const housing = new THREE.Mesh(rim, new THREE.MeshStandardMaterial({ color: 0x404448, roughness: 0.45 }))
-  const diffuser = new THREE.Mesh(disk, new THREE.MeshBasicMaterial())
-  const body = new THREE.Group()
-  body.add(housing, diffuser)
+  const model = fixtureModel(assets)
+  const { body } = model
   scene.add(spot, spot.target, body)
   return {
     spot, body,
@@ -32,31 +31,33 @@ function ceilingFixture(scene, disk, rim) {
       spot.distance = 1
     },
     update(light, index, plan, height, enabled, selected) {
-      body.visible = true
-      const x = light.x * plan.width, z = light.y * plan.depth
+      const { kind, nx = 0, nz = 0 } = light
+      const lamp = kind === "lamp", wall = wallLight(kind), strip = kind === "strip"
       const tint = tones[light.tone], on = light.on && enabled
-      const h = height * 0.92
+      model.update(light,index,plan,height,on,selected)
+      // Start just beyond the shade so the shade and lamp stem cannot
+      // shadow the entire beam. Aim out into the room from a wall.
+      const offset = lamp ? 0.49*light.diameter : wall ? light.height*0.04 : 0
+      const x = body.position.x + nx*offset, z = body.position.z + nz*offset
+      const h = lamp ? light.bottom*0.98 : wall ? body.position.y : height*(kind === "chandelier" ? 0.77 : 0.92)
+      const reach = h*(lamp ? 0.65 : strip ? 1.07 : wall ? 0.45 : 0)
       spot.position.set(x, h, z)
-      spot.target.position.set(x, 0, z)
+      spot.target.position.set(x + nx*reach, 0, z + nz*reach)
+      spot.angle = Math.PI * (strip ? 0.27 : lamp ? 0.39 : 0.36)
+      spot.penumbra = wall || lamp ? 0.93 : 0.78
       spot.color.set(tint)
       // Three uses inverse-square attenuation. Scale power with the distance
       // to the floor to keep equal brightness across different drawing sizes.
-      spot.intensity = on ? h * h * 4.3 * light.brightness / 100 : 0
-      spot.distance = h * 3
+      const power = lamp ? 2.8 : strip ? 2 : wall ? 2.5 : kind === "chandelier" ? 6 : 4.3
+      spot.intensity = on ? h * h * power * light.brightness / 100 : 0
+      spot.distance = h * (lamp ? 3.6 : 3)
       spot.shadow.camera.near = h * 0.025
       spot.shadow.normalBias = h / 500
-      body.position.set(x, h + height * 0.044, z)
-      body.scale.setScalar(height * 0.075)
-      body.userData.index = index
-      housing.material.emissive.set(selected ? 0xff692a : 0x000000)
-      diffuser.material.color.set(on ? tint : 0x595d67)
-      if (on) diffuser.material.color.lerp(new THREE.Color(0xffffff), light.brightness / 300)
     },
     dispose() {
       scene.remove(spot, spot.target, body)
       spot.dispose()
-      housing.material.dispose()
-      diffuser.material.dispose()
+      model.dispose()
     },
   }
 }
@@ -76,7 +77,7 @@ export function createPlanLights(scene, plan) {
   fill.position.set(-2, 1, -1)
   scene.add(ambient, sun, sun.target, fill)
   const lamps = []
-  let disk, rim, halo, previous
+  let assets, halo, previous
   function update(settings, height, selected, walking, inspecting) {
     // Inspect individual objects under consistent studio light.
     const { mode, direction, lights, enabled } = inspecting ? defaultLighting : settings
@@ -98,9 +99,8 @@ export function createPlanLights(scene, plan) {
     // and shadow samplers. Allocate a stable pool only for lit plans or the
     // lighting editor, then reuse its slots for placement and undo.
     const usePool = !inspecting && (lights.length > 0 || selected != null)
-    if (usePool && !disk) {
-      disk = new THREE.CylinderGeometry(0.83, 0.83, 0.35, 20)
-      rim = new THREE.CylinderGeometry(1, 1, 0.26, 20)
+    if (usePool && !assets) {
+      assets = fixtureAssets()
       halo = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.62, 32),
         new THREE.MeshBasicMaterial({ color: 0xff763d, side: THREE.DoubleSide }))
       halo.rotation.x = -Math.PI / 2
@@ -112,14 +112,16 @@ export function createPlanLights(scene, plan) {
     if (!usePool) while (lamps.length) lamps.pop().dispose()
     for (let index = 0; usePool && index < lightLimit; index++) {
       if (!lamps[index]) dirty = true
-      const lamp = lamps[index] ??= ceilingFixture(scene, disk, rim)
+      const lamp = lamps[index] ??= fixture(scene, assets)
       const light = lights[index]
-      if (!light) {
+      if (!light || light.blocked) {
         lamp.park()
         continue
       }
       const old = previous?.lights[index]
-      if (!old || previous.height !== height || old.x !== light.x || old.y !== light.y) {
+      if (!old || old.blocked || previous.height !== height ||
+          ["x","y","kind","nx","nz","height","diameter"].some(k => old[k] !== light[k]) ||
+          (light.kind === "lamp" && enabled && light.on && !lamp.body.visible)) {
         lamp.spot.shadow.needsUpdate = true
         dirty = true
       }
@@ -127,10 +129,12 @@ export function createPlanLights(scene, plan) {
     }
     if (halo) {
       const current = lamps[selected]
-      halo.visible = !!current?.body.visible && !walking
-      if (current) {
+      halo.visible = !!current && !!lights[selected] && !lights[selected].blocked && !walking
+      if (halo.visible) {
         halo.position.copy(current.body.position)
-        halo.scale.copy(current.body.scale)
+        const kind = lights[selected].kind
+        halo.scale.setScalar(kind === "lamp" ? lights[selected].diameter*0.48 :
+          height*(kind === "chandelier" ? 0.13 : 0.075))
       }
     }
     previous = { mode, direction, height, lights }
@@ -143,13 +147,15 @@ export function createPlanLights(scene, plan) {
       for (const lamp of lamps) if (lamp.body.visible) lamp.spot.shadow.needsUpdate = true
     },
     pick(ray) {
-      const [hit] = ray.intersectObjects(lamps.filter(lamp => lamp.body.visible).map(lamp => lamp.body), true)
+      // An unlit lamp shows the original fabric shade. Retain its pick target.
+      const [hit] = ray.intersectObjects(lamps.filter((lamp,i) => lamp.body.visible ||
+        (previous.lights[i]?.kind === "lamp" && !previous.lights[i].blocked))
+        .flatMap(lamp => lamp.body.children.filter(mesh => mesh.isMesh && !mesh.material.transparent)), false)
       return hit?.object.parent.userData.index
     },
     dispose() {
       for (const lamp of lamps) lamp.dispose()
-      disk?.dispose()
-      rim?.dispose()
+      assets?.dispose()
       if (halo) {
         scene.remove(halo)
         halo.geometry.dispose()

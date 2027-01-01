@@ -1,7 +1,7 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { Lightbulb, LightbulbOff, Moon, Move, Plus, RotateCcw, Sun, Sunset, Trash2 } from "lucide-react"
 import DisplaySlider from "./DisplaySlider"
-import { defaultLighting, modes, tones, roomLights, lightLimit } from "./floorLighting"
+import { defaultLighting, modes, tones, roomLights, lightLimit, hasLamp, fixtureNames, wallLight } from "./floorLighting"
 
 const icons = { day: <Sun/>, dusk: <Sunset/>, night: <Moon/> }
 const label = name => name[0].toUpperCase() + name.slice(1)
@@ -17,13 +17,39 @@ export function WalkLighting({ lighting, change }) {
   </div>
 }
 
-export default function FloorLightingPanel({ lighting, change, plan, rooms, active, choose, placing, place }) {
+function lampName(item, index) {
+  return (item.kind === "nightstand" ? "Bedside lamp" : "Floor lamp") + " · #" + (index+1)
+}
+
+function FixtureIcon({ kind }) {
+  return <svg viewBox="0 0 54 32" aria-hidden="true" className="fixture-icon" fill="none">
+    {kind === "ceiling" ? <>
+      <ellipse cx="27" cy="14" rx="17" ry="7" fill="#be936a"/>
+      <ellipse cx="27" cy="17" rx="14" ry="5.5" fill="#ffe8b6"/>
+    </> : kind === "chandelier" ? <>
+      <path d="M22 2h10M27 2v16m-14 0h28" stroke="#dbab76" strokeWidth="2"/>
+      <ellipse cx="27" cy="18" rx="17" ry="7" stroke="#dbab76" strokeWidth="2"/>
+      {[[10,18],[18,12],[36,12],[44,18],[21,25],[33,25]].map(([x,y]) =>
+        <circle key={x} cx={x} cy={y} r="3.6" fill="#ffedc4"/>)}
+    </> : kind === "sconce" ? <>
+      <rect x="19" y="3" width="16" height="26" rx="3" fill="#ab774b"/>
+      <rect x="23" y="6" width="8" height="20" rx="3" fill="#ffedc4"/>
+    </> : <path d="M7 23L47 9" stroke="#ffedc4" strokeWidth="4" strokeLinecap="round"/>}
+  </svg>
+}
+
+export default function FloorLightingPanel({ lighting, change, plan, rooms, active, choose, placing, place,
+  items = [], linkLamp, mounted = lighting.lights }) {
   const { mode, enabled, lights } = lighting
   const current = lights[active]
+  const [kind,setKind] = useState("ceiling")
+  const adding = !!placing && placing !== "move"
+  const full = lights.length >= lightLimit
+  const available = items.flatMap((item,i) => hasLamp(item) && !lights.some(l => l.item === i) ? [i] : [])
   const gesture = useRef(null)
   const patch = value => change({ ...lighting, ...value }, gesture.current)
   const edit = value => patch({ lights: lights.map((light, i) => i === active ? { ...light, ...value } : light) })
-  const automatic = roomLights(rooms, plan, lights)
+  const automatic = roomLights(rooms, plan, mounted)
   return <div className="tool-group floor-lighting" onPointerDown={event => {
     if (event.target.type === "range") gesture.current = Symbol()
   }} onPointerUp={() => { gesture.current = null }} onPointerCancel={() => { gesture.current = null }}>
@@ -41,25 +67,36 @@ export default function FloorLightingPanel({ lighting, change, plan, rooms, acti
         {enabled && lights.length ? <><Lightbulb/>On</> : <><LightbulbOff/>Off</>}
       </button>
     </div>
+    {(!full || adding) && <>
+    <div className="fixture-types" role="group" aria-label="Fixture type">
+      {Object.entries(fixtureNames).map(([id,name]) => <button key={id} aria-pressed={kind === id}
+        onClick={() => { setKind(id); if (adding) place(id) }}><FixtureIcon kind={id}/>{name}</button>)}
+    </div>
     <div className="toggle-row">
-      <button disabled={lights.length >= lightLimit && placing !== "add"} aria-pressed={placing === "add"}
-        onClick={() => place(placing === "add" ? null : "add")}>{placing === "add" ? "Done adding" : <><Plus/>Add light</>}</button>
-      <button disabled={!automatic.length} title="Add a light to each room without one" onClick={() => {
+      <button aria-pressed={adding} onClick={() => place(adding ? null : kind)}>{adding ? "Done adding" : <><Plus/>Add light</>}</button>
+      <button disabled={!automatic.length} title="Add a ceiling light to each room without a light" onClick={() => {
         patch({ lights: [...lights, ...automatic], enabled: true })
         choose(lights.length)
       }}>Light rooms</button>
     </div>
-    <p role="status">{lights.length >= lightLimit && placing !== "move" ? "Six lights placed. Remove one to add another." :
-      placing === "add" ? "Tap each spot in the top view. Done or Esc returns to 3D." :
+    {!!available.length && <select aria-label="Turn on a furniture lamp" value="" onChange={e => linkLamp(Number(e.target.value))}>
+      <option value="" disabled>Turn on a furniture lamp…</option>
+      {available.map(i => <option key={i} value={i}>{lampName(items[i],i)}</option>)}
+    </select>}
+    </>}
+    <p role="status">{full && placing !== "move" ? "Six lights in use. Remove a light to free a slot." :
+      wallLight(placing === "move" ? current?.kind : kind) && (placing || !full) ? "Tap near the inside face of a clear wall. Avoid doors and windows." :
+      adding ? "Tap each spot in the top view. Done or Esc returns to 3D." :
       placing === "move" ? "Tap a new spot in the top view. Esc cancels." :
-      current ? "Select a ceiling light in 3D or choose one below." :
+      current ? "Select a light in 3D or choose one below." :
       automatic.length ? "Light rooms adds a ceiling light to each detected room, starting with the largest." :
       "Add lights manually. Automatic placement needs closed rooms."}</p>
     {current && <>
       <div className="opening-picker">
         <select aria-label="Selected light" value={active} onChange={event => choose(Number(event.target.value))}>
           {lights.map((light, index) => <option value={index} key={index}>
-            Light {index + 1} · {label(light.tone)} · {light.on ? light.brightness + "%" : "Off"}
+            {light.kind === "lamp" ? lampName(items[light.item],light.item) :
+              (fixtureNames[light.kind] ?? "Ceiling") + " " + (index+1)} · {label(light.tone)} · {light.on ? light.brightness + "%" : "Off"}
           </option>)}
         </select>
         <button title="Remove light" aria-label="Remove light" onClick={() => {
@@ -70,10 +107,12 @@ export default function FloorLightingPanel({ lighting, change, plan, rooms, acti
       <div className="toggle-row" role="group" aria-label="Selected light power">
         <button aria-pressed={current.on} onClick={() => edit({ on: true })}>On</button>
         <button aria-pressed={!current.on} onClick={() => edit({ on: false })}>Off</button>
-        <button aria-pressed={placing === "move"} onClick={() => place(placing === "move" ? null : "move")}>
+        {current.kind !== "lamp" && <button aria-pressed={placing === "move"} onClick={() => place(placing === "move" ? null : "move")}>
           <Move/>Move
-        </button>
+        </button>}
       </div>
+      {current.kind === "lamp" && <p>Move this lamp in Furniture. Removing its light keeps the furniture.</p>}
+      {mounted[active]?.blocked && <p role="alert">The mount no longer fits. Move this light to a clear section of wall.</p>}
       <div className="toggle-row lamp-tones" role="group" aria-label="Color temperature">
         {Object.entries(tones).map(([tone, color]) => <button key={tone} aria-pressed={current.tone === tone}
           onClick={() => edit({ tone })}><span style={{ backgroundColor: color }}/>{label(tone)}</button>)}

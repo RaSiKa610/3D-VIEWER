@@ -117,6 +117,10 @@
 .floor-lighting .lamp-heading button { min-height: 32px; padding: 5px 10px; font-size: 12px; }
 .floor-lighting .opening-picker button { padding: 0; color: #ffad81; justify-content: center; }
 .floor-lighting select { min-width: 0; width: 100%; }
+.fixture-types { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.floor-lighting .fixture-types button { flex-direction: column; gap: 3px; padding: 6px; font-size: 12px; }
+.floor-lighting .fixture-types .fixture-icon { width: 52px; height: 30px; filter: drop-shadow(0 0 6px #ffb45942); }
+.floor-lighting .fixture-types button[aria-pressed=true] { background: #35291f; border-color: var(--orange); color: #ff935f; }
 .lamp-tones span { width: 10px; height: 10px; border-radius: 50%; }
 .light-placement { position: absolute; inset: 0; touch-action: none; cursor: crosshair; user-select: none; }
 .light-aim { position: absolute; pointer-events: none; width: 28px; height: 28px; border: 2px solid #fff;

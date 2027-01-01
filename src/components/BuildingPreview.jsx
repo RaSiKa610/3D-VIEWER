@@ -102,8 +102,11 @@ function Model({ plan, levels, gap, roof, roomResults, editor, facade }) {
     return () => {
       arrange.current = null
       edit.current = null
-      interaction?.dispose()
-      if (site) { site.dispose(); key.shadow.dispose() }
+      if (site) {
+        interaction.dispose()
+        site.dispose()
+        key.shadow.dispose()
+      }
       observer.disconnect()
       cancelAnimationFrame(request)
       controls.dispose()

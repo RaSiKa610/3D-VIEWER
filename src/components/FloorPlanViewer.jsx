@@ -13,6 +13,8 @@ import { createFurnitureMeshes } from "./furnitureMeshes"
 import { plainPlan } from "./planFinishes"
 import { createPlanSurfaces } from "./planSurfaceMeshes"
 import { createStairMesh, disposeStairs } from "./stairMeshes"
+import { levelRise } from "./stairs"
+import { createCeiling, disposeCover, floorCover } from "./coverMeshes"
 import WebGLGuard from "./WebGLGuard"
 
 const WALL_HEIGHT = 40 // Relative height. A blueprint alone has no elevation.
@@ -20,14 +22,14 @@ const defaultMaterials = { surfaces: plainPlan, rooms: [], byRoom: new Map() }
 const Walkthrough = lazy(() => import("./Walkthrough"))
 
 function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected, onSelect, activeSlot,
-  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo,
+  furniture = [], activeItem, onItem, inspecting, materials = defaultMaterials, walking, scale, walkDemo, ceilingFinish,
   lighting = defaultLighting, selectedLight, onLightPick, placement, finishPlacement, flights, travel, arrival }) {
   const bridge = useRef(null)
   const plan = { walls, imageWidth, imageHeight, furniture, materials }
   return (
     <WebGLGuard plan={plan}>
       <FloorPlanScene {...plan} selected={selected} activeSlot={activeSlot} onSelect={onSelect} activeItem={activeItem}
-        onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking}
+        onItem={onItem} inspecting={inspecting} bridge={bridge} walking={walking} ceilingFinish={ceilingFinish}
         lighting={lighting} selectedLight={selectedLight} onLightPick={onLightPick}
         placement={placement} finishPlacement={finishPlacement} flights={flights}/>
       {walking && <Suspense fallback={null}>
@@ -38,7 +40,7 @@ function FloorPlanViewer({ walls = [], imageWidth = 1, imageHeight = 1, selected
   )
 }
 
-function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting,
+function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, furniture, activeItem, onItem, inspecting, ceilingFinish,
   materials: styles, bridge, walking, activeSlot, lighting, selectedLight, onLightPick, placement, finishPlacement, flights }) {
   const mountRef = useRef(null)
   const update = useRef(null)
@@ -125,7 +127,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
     const materials = createPlanSurfaces(scene, floor, plan, 500 / Math.max(imageWidth, imageHeight))
     const furnishings = createFurnitureMeshes(scene)
     const fixtures = createOpeningMeshes(scene)
-    let stairs, previousFlights
+    let stairs, previousFlights, lid
     let pickups = [], inspectingIndex = null, inspectedScale
     let meshes, select, pickItem, pickSurface, start
     let pending = 0
@@ -183,7 +185,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       sun.shadow.camera.updateProjectionMatrix()
     }
 
-    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes, walk, slot, links) => {
+    update.current = (items, active, choose, pieces, activePiece, choosePiece, inspect, finishes, walk, slot, links, finish) => {
       const focus = inspect ? pieces[activePiece] : null
       const geometry = focus ? { boxes: [], openings: [] } : planGeometry(items, imageWidth, imageHeight)
       const opening = inspect && !focus && geometry.openings.find(item => item.index === active && item.slot === (slot ?? 0))
@@ -209,6 +211,13 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       }
       const down = links.find(link => !link.up)
       if (stairs) stairs.visible = !inspect
+      disposeCover(lid)
+      lid = null
+      if (walk && finish && finish !== "off") {
+        const footprint = floorCover(items, finishes, { imageWidth, imageHeight })
+        lid = createCeiling(footprint, levelRise({ walls: items }), finish, links.find(link => link.up))
+        if (lid) scene.add(lid)
+      }
       gridHelper.visible = !inspect && !down && !walk
       meshes = materials.update(boxes, items, section ? null : active, finishes, !!focus || !!section, slot, down)
       if (walk) floor.visible = true
@@ -315,6 +324,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       furnishings.dispose()
       fixtures.dispose()
       disposeStairs(stairs)
+      disposeCover(lid)
       materials.dispose()
       gridHelper.dispose()
       floorGeo.dispose()
@@ -328,8 +338,8 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
   }, [imageWidth, imageHeight, bridge])
 
   useEffect(() => {
-    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking, activeSlot, flights ?? [])
-  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking, activeSlot, flights])
+    update.current?.(walls, selected, onSelect, furniture, activeItem, onItem, inspecting, styles, walking, activeSlot, flights ?? [], ceilingFinish)
+  }, [walls, selected, onSelect, furniture, activeItem, onItem, inspecting, imageWidth, imageHeight, styles, walking, activeSlot, flights, ceilingFinish])
 
   useEffect(() => {
     illuminate.current?.(lighting, ceiling, selectedLight, walking, inspecting, onLightPick, placement)

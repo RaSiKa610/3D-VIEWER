@@ -6,6 +6,7 @@ import { openingLimit, readOpenings, withOpenings } from "./wallOpenings.js"
 import { defaultLighting, readLighting } from "./floorLighting.js"
 import { floorData, floorLimit, startBuilding } from "./building.js"
 import { readStair } from "./stairs.js"
+import { defaultRoof, readRoof } from "./roofSettings.js"
 
 export const wallLimit = 1500
 export const defaultHeight = 0.08
@@ -107,9 +108,10 @@ export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.ca
 
 export function saveBuilding(plan, state) {
   const { active, levels, calibration, walls, furniture, outlines, surfaces, lighting } = state
-  if (levels.length === 1) return saveFloorPlan(plan, walls, furniture, calibration, outlines, surfaces, lighting)
+  const roof = state.roof && state.roof !== defaultRoof ? state.roof : undefined
+  if (levels.length === 1 && !roof) return saveFloorPlan(plan, walls, furniture, calibration, outlines, surfaces, lighting)
   const { imageWidth, imageHeight } = plan
-  const data = { type: "bluaxoon-floor", version: 7, imageWidth, imageHeight, calibration, active,
+  const data = { type: "bluaxoon-floor", version: roof ? 8 : 7, imageWidth, imageHeight, calibration, active, roof,
     levels: levels.map(floorData) }
   return new Blob([JSON.stringify(data)], { type: "application/json" })
 }
@@ -119,12 +121,13 @@ export async function readFloorPlan(file) {
     const limit = 2 * 1024 * 1024
     if (file.size > limit * floorLimit) throw new Error()
     const data = JSON.parse(await file.text())
-    if (data.version !== 7) {
+    if (data.version !== 7 && data.version !== 8) {
       if (file.size > limit) throw new Error()
       return readLevel(data)
     }
     const { active, levels, type, imageWidth, imageHeight, calibration } = data
-    if (!Array.isArray(levels) || levels.length < 2 || levels.length > floorLimit ||
+    const roof = data.version === 8 ? readRoof(data.roof) : undefined
+    if (!Array.isArray(levels) || levels.length < (roof ? 1 : 2) || levels.length > floorLimit ||
         !Number.isInteger(active) || !levels[active]) throw new Error()
     const parsed = levels.map((level, i) => {
       const floor = readLevel({ ...level, type, version: 6, imageWidth, imageHeight, calibration })
@@ -134,7 +137,7 @@ export async function readFloorPlan(file) {
       }
       return floorData(floor)
     })
-    return { imageWidth, imageHeight, calibration, active, levels: parsed, ...parsed[active] }
+    return { imageWidth, imageHeight, calibration, active, levels: parsed, ...parsed[active], ...(roof && { roof }) }
   } catch {
     throw new Error("Choose a valid Bluaxoon floor plan JSON file.")
   }

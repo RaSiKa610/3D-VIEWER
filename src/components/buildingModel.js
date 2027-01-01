@@ -8,10 +8,11 @@ import { createFurnitureMeshes } from "./furnitureMeshes.js"
 import { createOpeningMeshes } from "./openingMeshes.js"
 import { createStairMesh, disposeStairs } from "./stairMeshes.js"
 import { floorFlights, levelRise } from "./stairs.js"
+import { createRoof, createCeiling, disposeCover, floorCover } from "./coverMeshes.js"
 
 // Only the whole-building view allocates the other levels. Keep the model
 // centered so separating floors preserves the user's orbit target.
-export function createBuildingModel(scene, levels, plan) {
+export function createBuildingModel(scene, levels, plan, roomResults) {
   const { imageWidth, imageHeight } = plan
   const unit = 500 / Math.max(imageWidth, imageHeight)
   const floors = levels.map((level, i) => {
@@ -26,7 +27,7 @@ export function createBuildingModel(scene, levels, plan) {
     floor.position.set(geometry.width / 2, -0.04, geometry.depth / 2)
     group.add(floor)
     const finishes = createPlanSurfaces(group, floor, geometry, unit)
-    const result = planRooms(walls, plan)
+    const result = roomResults ? roomResults[i] : planRooms(walls, plan)
     const rooms = result?.rooms ?? []
     const enclosed = !!rooms.length && !result.open && rooms.length <= roomLimit
     const flights = floorFlights(levels, i, plan)
@@ -46,9 +47,29 @@ export function createBuildingModel(scene, levels, plan) {
     fixtures.update(geometry.openings)
     const stair = createStairMesh(flights.filter(f => f.up))
     if (stair) group.add(stair)
+    const rise = levelRise(level)
+    let footprint, ceiling, roof, previous
     return {
-      group, rise: levelRise(level),
+      group, rise,
+      cover(settings) {
+        if (previous === settings) return roof?.userData.height ?? 0
+        if (settings && footprint === undefined) footprint = floorCover(walls, result, plan)
+        if (previous?.ceiling !== settings?.ceiling) {
+          disposeCover(ceiling)
+          ceiling = settings && createCeiling(footprint, rise, settings.ceiling, flights.find(f => f.up))
+          if (ceiling) group.add(ceiling)
+        }
+        if (i === levels.length - 1 && ["style", "pitch", "rotate", "finish"].some(key => previous?.[key] !== settings?.[key])) {
+          disposeCover(roof)
+          roof = settings && createRoof(footprint, rise, settings, walls)
+          if (roof) group.add(roof)
+        }
+        previous = settings
+        return roof?.userData.height ?? 0
+      },
       dispose() {
+        disposeCover(roof)
+        disposeCover(ceiling)
         disposeStairs(stair)
         fixtures.dispose()
         pieces.dispose()
@@ -60,8 +81,8 @@ export function createBuildingModel(scene, levels, plan) {
     }
   })
   return {
-    arrange(gap) {
-      const height = floors.reduce((total, f) => total + f.rise, 0) + gap * (floors.length - 1)
+    arrange(gap, settings) {
+      const height = floors.reduce((total, f) => total + f.rise + f.cover(settings), 0) + gap * (floors.length - 1)
       let y = -height / 2
       for (const { group, rise } of floors) {
         group.position.y = y

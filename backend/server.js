@@ -13,8 +13,8 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 0 },
 })
 
-function processPlan(python, buffer, done) {
-  const child = execFile(python, [script], {
+function processPlan(python, buffer, preview, done) {
+  const child = execFile(python, preview ? [script] : [script, "--walls-only"], {
     timeout: 45000,
     windowsHide: true,
     // Allow for a base64 PNG up to 1800 x 1800 RGB plus the wall JSON.
@@ -29,7 +29,7 @@ function processPlan(python, buffer, done) {
 function extractPlan(req, res) {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" })
 
-  processPlan(req.app.locals.python, req.file.buffer, (error, stdout) => {
+  processPlan(req.app.locals.python, req.file.buffer, req.query.preview !== "0", (error, stdout) => {
     try {
       if (error) throw error
       const result = JSON.parse(stdout)

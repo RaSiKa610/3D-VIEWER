@@ -1,5 +1,6 @@
-import { useRef } from "react"
-import { Box, Copy, Layers, Plus, RotateCw, Trash2 } from "lucide-react"
+import { useRef, useState } from "react"
+import { Box, Copy, Layers, Plus, RotateCw, Trash2, Upload } from "lucide-react"
+import BlueprintImport from "./BlueprintImport"
 import { floorLimit } from "./building"
 import { constrainStair, stairColors, stairConflict, stairFootprint, suggestStair } from "./stairs"
 import DisplaySlider from "./DisplaySlider"
@@ -7,6 +8,7 @@ import { dimension } from "./planMeasurements"
 
 export default function FloorPanel({ plan, history, act, dispatch, gap, setGap, stacked, setView }) {
   const gesture = useRef(null)
+  const [upload, setUpload] = useState(null)
   const { levels, active, stair, calibration } = history
   const full = levels.length >= floorLimit
   const upstairs = active < levels.length - 1
@@ -31,6 +33,13 @@ export default function FloorPanel({ plan, history, act, dispatch, gap, setGap, 
         <button onClick={() => setView(false)}>Edit Floor {active + 1}</button>
       </>}
     </>}
+    <button className="upload-level" disabled={full} onClick={() => setUpload(levels.length)}>
+      <Upload/>Add floor from blueprint
+    </button>
+    <button onClick={() => setUpload(active)}><Upload/>Upload for Floor {active + 1}</button>
+    {history.blueprint && <p className="blueprint-name">Floor {active + 1} · {history.blueprint.source.name}</p>}
+    {upload !== null && <BlueprintImport plan={plan} levels={levels} index={upload} close={() => setUpload(null)}
+      apply={action => { setUpload(null); act(action) }}/>}
     <div className="toggle-row">
       <button disabled={full} onClick={() => act({ type: "blank" })}><Plus/>Blank floor</button>
       <button disabled={full} onClick={() => act({ type: "duplicate" })}><Copy/>Duplicate</button>

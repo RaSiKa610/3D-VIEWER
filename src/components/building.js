@@ -8,8 +8,14 @@ export function floorData({ walls = [], furniture = [], outlines = [], surfaces 
   return { walls, furniture, outlines, surfaces, lighting, stair }
 }
 
+// Keep files and their alignment in undo history, outside floorData's JSON whitelist.
+function editorFloor(level = {}) {
+  return { ...floorData(level), blueprint: level.blueprint ?? null }
+}
+
 export function startBuilding(plan) {
-  const levels = (plan.levels ?? [plan]).map(floorData)
+  const levels = (plan.levels ?? [plan]).map(editorFloor)
+  if (plan.source) levels[0].blueprint = { source: plan.source, previewPng: plan.previewPng }
   const active = plan.active ?? 0
   return { levels, active, calibration: plan.calibration ?? null, ...levels[active], past: [], future: [] }
 }
@@ -35,9 +41,18 @@ export function editBuilding(state, action) {
     if (!Number.isInteger(action.index) || !levels[action.index]) return state
     return { ...state, ...levels[action.index], active: action.index, gesture: undefined }
   }
-  if (type === "blank" || type === "duplicate") {
+  if (type === "importBlueprint") {
+    const { index, fit } = action
+    if (!fit || fit.outside || !fit.walls.length || index >= floorLimit ||
+        (index !== active && index !== levels.length)) return state
+    const floor = levels[index] ?? editorFloor()
+    levels = levels.slice()
+    levels[index] = { ...floor, walls: fit.walls, blueprint: fit.blueprint, outlines: [],
+      surfaces: { ...floor.surfaces, rooms: [] } }
+    active = index
+  } else if (type === "blank" || type === "duplicate") {
     if (levels.length >= floorLimit) return state
-    const added = type === "duplicate" ? { ...levels[active], stair: null } : floorData()
+    const added = type === "duplicate" ? { ...levels[active], stair: null } : editorFloor()
     levels = [...levels, added]
     active = levels.length - 1
   } else if (type === "removeFloor") {
@@ -51,7 +66,7 @@ export function editBuilding(state, action) {
     calibration = action.initial.calibration
   } else {
     if ("calibration" in action) calibration = action.calibration
-    const changed = floorData({ ...levels[active], ...action })
+    const changed = editorFloor({ ...levels[active], ...action })
     if (active === levels.length - 1) changed.stair = null
     if (Object.keys(changed).some(key => changed[key] !== state[key])) {
       levels = levels.map((floor, i) => i === active ? changed : floor)

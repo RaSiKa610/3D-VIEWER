@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useOutletContext } from "react-router-dom"
 import { readFloorPlan } from "../components/floorEditing"
 import { DraftingCompass, Upload, ScanLine, ShieldCheck, X } from "lucide-react"
-
-// Use this website's origin unless the API is deliberately hosted separately.
-const BACKEND = (import.meta.env.VITE_BACKEND_URL || "").trim().replace(/\/+$/, "")
+import { blueprintError, detectBlueprint } from "../components/blueprintUpload"
 
 function FloorPlanUpload() {
   const [file, setFile] = useState(null)
@@ -20,9 +18,9 @@ function FloorPlanUpload() {
   function choose(image) {
     if (!image || loading) return
     setFile(null)
-    if (!/\.(png|jpe?g)$/i.test(image.name)) return setError("Choose a PNG or JPEG image.")
-    if (image.size > 15 * 1024 * 1024) return setError("Choose an image under 15 MiB.")
-    setError(null)
+    const problem = blueprintError(image)
+    setError(problem)
+    if (problem) return
     setFile(image)
   }
 
@@ -34,38 +32,15 @@ function FloorPlanUpload() {
     setLoading(true)
     setError(null)
 
-    const formData = new FormData()
-    formData.append("image", file)
     const controller = new AbortController()
     request.current = controller
-
     try {
-      const response = await fetch(`${BACKEND}/upload-floorplan`, {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      })
-
-      const data = await response.json().catch(() => null)
-
-      if (!response.ok) {
-        const fallback = response.status === 413
-          ? "This upload exceeds the server's size limit. Try a smaller image."
-          : `Floor plan service returned HTTP ${response.status}. Please try again.`
-        setError(data?.error || fallback)
-        return
-      }
-      if (!Array.isArray(data?.walls) || !data.previewPng) {
-        setError("The floor plan service returned an unexpected response. Check the API address.")
-        return
-      }
-
-      setPlan({ ...data, source: file })
+      const data = await detectBlueprint(file, controller.signal)
+      if (controller.signal.aborted) return
+      setPlan(data)
       navigate("/floor-view")
     } catch (err) {
-      if (controller.signal.aborted) return
-      console.error("Upload error:", err)
-      setError("Could not reach the floor plan service. Check your connection and try again.")
+      if (!controller.signal.aborted) setError(err.message)
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
@@ -96,6 +71,7 @@ function FloorPlanUpload() {
           onClick={() => { setFile(null); setError(null) }}><X/></button>
       </div>}
       <div className="import-note"><span><ShieldCheck/>Processed on the server without saving your image.</span></div>
+      <div className="import-note">For a building, start with the ground floor. Add more blueprints under Floors in the editor.</div>
       {!loading && <div className="floor-samples">
         <Link className="secondary-btn" to="/floor-view?sample=furnished"><DraftingCompass/>Try furnished plan</Link>
         <button className="secondary-btn" onClick={() => saved.current.click()}>Open saved plan</button>

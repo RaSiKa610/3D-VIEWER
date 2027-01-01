@@ -32,10 +32,10 @@ test("upload through OpenCV to 3D preserves scale without storing drawings", asy
   t.after(() => server.close())
   await once(server, "listening")
   const base = "http://127.0.0.1:" + server.address().port
-  async function post(bytes) {
+  async function post(bytes, query = "") {
     const body = new FormData()
     body.set("image", new Blob([bytes]), "room.pgm")
-    const response = await fetch(base + "/upload-floorplan", { method: "POST", body })
+    const response = await fetch(base + "/upload-floorplan" + query, { method: "POST", body })
     assert.equal(response.headers.get("cache-control"), "private, no-store")
     return response
   }
@@ -48,6 +48,9 @@ test("upload through OpenCV to 3D preserves scale without storing drawings", asy
   assert.equal(preview.subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
   assert.equal(preview.readUInt32BE(16), 800)
   assert.equal(preview.readUInt32BE(20), 400)
+  const compact = await post(rectangle(), "?preview=0")
+  assert.equal(compact.status, 200)
+  assert.deepEqual(await compact.json(), { message: plan.message, imageWidth: 800, imageHeight: 400, walls: plan.walls })
   assert.deepEqual(await legacyFiles(), before)
 
   const { width, depth, boxes } = planGeometry(plan.walls, plan.imageWidth, plan.imageHeight)

@@ -9,16 +9,7 @@ import OpeningSymbol from "./OpeningSymbol"
 import { leftEdge, moveOpening, wallDashes, wallOpenings } from "./wallOpenings"
 import { originalWall } from "./planFinishes"
 import { constrainStair } from "./stairs"
-
-function Blueprint({ file, width, height }) {
-  const image = useRef(null)
-  useEffect(() => {
-    const url = URL.createObjectURL(file)
-    image.current.setAttribute("href", url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  return <image ref={image} width={width} height={height} preserveAspectRatio="none" opacity="0.58"/>
-}
+import BlueprintImage from "./BlueprintImage"
 
 const home = { x: 0.5, y: 0.5, zoom: 1 }
 const clamp = n => Math.max(0, Math.min(1, n))
@@ -64,7 +55,7 @@ function MeasurementLabels({ walls, selected, scale, plan, rooms, traced, pixel,
 
 export default function PlanBoard({ plan, walls, selected, select, activeSlot, draw, snapping, showSource, preview, commit,
   furniture, measuring, scale, rooms, lengths, trace, addPoint, finishArea, traced, materials,
-  flights = [], editStair, moveStair }) {
+  flights = [], editStair, moveStair, blueprint }) {
   const { imageWidth: w, imageHeight: h } = plan
   const [view, setView] = useState(home)
   const [hover, setHover] = useState(null)
@@ -225,7 +216,7 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
         <rect width={w} height={h} fill="#1c2025" stroke="#47505a" strokeWidth={size / 900}/>
         <rect width={w} height={h} fill="url(#plan-grid)"/>
         {materials && <SurfaceDrawing materials={materials} width={w} height={h}/>}
-        {showSource && !materials && plan.source && <Blueprint file={plan.source} width={w} height={h}/>}
+        {showSource && !materials && blueprint && <BlueprintImage blueprint={blueprint} width={w} height={h}/>}
         {rooms?.map(({ rings }, i) => <path key={i} fillRule="evenodd" pointerEvents="none"
           fill={i % 2 ? "#6fc8be21" : "#79b2ed23"}
           d={rings.map(ring => "M" + ring.map(p => p.x + "," + p.y).join("L") + "Z").join("")}/>)}

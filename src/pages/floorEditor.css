@@ -10,6 +10,30 @@
 .floor-panel .toggle-row button { font-size: 12px; padding: 7px 4px; gap: 4px; }
 .floor-panel button svg { width: 15px; }
 .floor-panel .remove-floor, .floor-editor .floor-panel [role=alert] { color: #ffad81; }
+.floor-panel .upload-level { color: #ffac7f; border-color: #8e5538; background: #ff753410; }
+.blueprint-name { overflow-wrap: anywhere; }
+.blueprint-dialog { width: min(560px, 94vw); max-height: 94dvh; overflow-y: auto; }
+.blueprint-dialog .project-heading { margin-bottom: 10px; }
+.blueprint-dialog .project-heading h2 { font-size: 20px; }
+.blueprint-dialog p { font-size: 13px; margin-top: 8px; }
+.blueprint-dialog .blueprint-warning { color: #ffba8f; }
+.blueprint-dialog .project-actions { margin-top: 14px; }
+.blueprint-legend, .blueprint-controls, .blueprint-legend label, .blueprint-controls button {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; font-weight: 700; }
+.blueprint-legend { gap: 12px; color: #ff9964; }
+.blueprint-legend span:nth-child(2) { color: #65d8ff; }
+.blueprint-legend label { margin-left: auto; color: #eee; accent-color: var(--orange); }
+.blueprint-preview { width: 100%; height: clamp(140px, 31dvh, 320px); display: block;
+  background: #101113; border-radius: 10px; margin: 9px 0; }
+.blueprint-controls button { flex: 1 0 auto; justify-content: center; border: 1px solid #414348;
+  padding: 8px; border-radius: 8px; background: #202124; min-height: 36px; }
+.blueprint-controls button[aria-pressed=true], .blueprint-controls button:hover { border-color: #b66944; color: #ffac7f; }
+.blueprint-dialog .spread-control { margin-top: 5px; }
+@media (max-width: 520px) {
+  .blueprint-dialog { padding: 14px; }
+  .blueprint-dialog .project-actions .primary-btn { flex-basis: 100%; }
+  .blueprint-dialog .project-heading h2 { font-size: 17px; }
+}
 .plan-board [data-stair] { cursor: move; }
 .walk-floors { pointer-events: auto; position: absolute; top: 16px; left: 294px; height: 42px; }
 @media (max-width: 670px) {

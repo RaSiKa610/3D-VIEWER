@@ -152,7 +152,7 @@ function Editor({ plan, demo, walkDemo }) {
   const exitWalk = useCallback(() => setWalking(false), [])
   const initial = useMemo(() => startBuilding(plan), [plan])
   const [history, dispatch] = useReducer(editBuilding, initial)
-  const { levels, active } = history
+  const { levels, active, blueprint } = history
   const [overview, setOverview] = useState(plan === buildingPlan)
   const [gap, setGap] = useState(55)
   const [arrival, setArrival] = useState(null)
@@ -271,7 +271,8 @@ function Editor({ plan, demo, walkDemo }) {
     chooseLight(0)
     setPanel("floors")
     setOverview(false)
-    if (action.type === "blank") setEditing(true)
+    if (action.type === "blank" || action.type === "importBlueprint") setEditing(true)
+    if (action.type === "importBlueprint") setSource(true)
     if (action.type === "duplicate") setEditing(false)
     dispatch(action)
   }
@@ -329,7 +330,7 @@ function Editor({ plan, demo, walkDemo }) {
     const next = type === "undo" ? history.past.at(-1) : history.future[0]
     if (!next) return
     dispatch({ type })
-    if (next.active !== history.active || next.levels.length !== history.levels.length) {
+    if (next.active !== history.active || next.levels.length !== history.levels.length || next.blueprint !== history.blueprint) {
       setPanel("floors")
       setOverview(false)
       setPreview(null)
@@ -348,6 +349,7 @@ function Editor({ plan, demo, walkDemo }) {
 
   useEffect(() => {
     function shortcut(e) {
+      if (e.target.closest?.("dialog")) return
       if (lightPlacement && e.key === "Escape") {
         setLightPlacement(null)
         return
@@ -454,9 +456,9 @@ function Editor({ plan, demo, walkDemo }) {
             setEditing(false)
           }}><Lightbulb/>Lights</button>
         </div>}
-        {!editing && !inspecting && !active && panel === "walls" && plan.previewPng && <figure>
+        {!editing && !inspecting && panel === "walls" && blueprint?.previewPng && <figure>
           <figcaption>Original detection</figcaption>
-          <img src={`data:image/png;base64,${plan.previewPng}`} alt="Original blue wall detections"/>
+          <img src={`data:image/png;base64,${blueprint.previewPng}`} alt="Original blue wall detections"/>
         </figure>}
         {panel === "floors" ? <FloorPanel {...{ plan, history, dispatch, gap, setGap, stacked }} act={floorAction} setView={viewBuilding}/>
           : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
@@ -481,7 +483,7 @@ function Editor({ plan, demo, walkDemo }) {
             }}/>}
         <div className="tool-group plan-options">
           <h2>Drawing</h2>
-          {editing && !active && !painting && plan.source && <label>
+          {editing && !painting && blueprint && <label>
             <input type="checkbox" checked={source} onChange={e => setSource(e.target.checked)}/>Show blueprint
           </label>}
           <p>{scale ? dimension(plan.imageWidth, scale) + " × " + dimension(plan.imageHeight, scale)
@@ -558,7 +560,7 @@ function Editor({ plan, demo, walkDemo }) {
             addPoint={p => { if (trace.length < cornerLimit) setTrace([...trace, p]) }}
             furniture={{ items, placing, active: activeItem, select: selectItem, add: addItem,
               change: changeItem, preview: setItemPreview }}
-            snapping={snapping} showSource={!active && source} preview={setPreview} commit={commit}/>
+            snapping={snapping} showSource={source} blueprint={blueprint} preview={setPreview} commit={commit}/>
           <p className="plan-hint">{painting ? "Select a wall or floor to change its finish. See textures in 3D view."
             : trace ? trace.length >= 3 && !draft ? "Undo the last point. Use distinct corners without crossing edges."
             : draft ? dimension(draft.area, scale, 2) + " · Add corners or finish the area."

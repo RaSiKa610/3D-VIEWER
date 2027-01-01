@@ -199,7 +199,7 @@ def straight_walls(mask, gray):
     return walls
 
 
-def extract(image):
+def extract(image, preview=True):
     height, width = image.shape[:2]
     if min(width, height) < 32:
         raise ValueError("Use a larger, clearer floor plan.")
@@ -213,13 +213,14 @@ def extract(image):
         raise ValueError("No walls detected. Use a clear, high-contrast floor plan.")
 
     # Draw the accepted geometry over a pale source so missed walls are visible.
-    overlay = cv2.addWeighted(image, 0.35, np.full_like(image, 255), 0.65, 0)
+    overlay = cv2.addWeighted(image, 0.35, np.full_like(image, 255), 0.65, 0) if preview else None
     segments = []
     for x, y, u, v, thickness in walls:
         x, u = (min(w - 1, max(0, i)) for i in (x, u))
         y, v = (min(h - 1, max(0, i)) for i in (y, v))
-        cv2.line(overlay, (round(x), round(y)), (round(u), round(v)),
-                 (150, 75, 25), max(1, thickness - 1))
+        if preview:
+            cv2.line(overlay, (round(x), round(y)), (round(u), round(v)),
+                     (150, 75, 25), max(1, thickness - 1))
         segments.append({
             "x1": x / w, "y1": y / h, "x2": u / w, "y2": v / h,
             "thickness": thickness / max(w, h),
@@ -229,7 +230,8 @@ def extract(image):
 
 def main():
     # The server pipes the image through stdin. Keep file mode for local CLI use.
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    walls_only = sys.argv[1:] == ["--walls-only"]
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 and not walls_only else None
     data = source.read_bytes() if source else sys.stdin.buffer.read()
     try:
         image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
@@ -244,7 +246,10 @@ def main():
     elif image.shape[2] == 4:
         alpha = image[:, :, 3:] / 255.0
         image = (image[:, :, :3] * alpha + 255 * (1 - alpha)).astype(np.uint8)
-    result, overlay = extract(image)
+    result, overlay = extract(image, preview=not walls_only)
+    if walls_only:
+        print(json.dumps(result))
+        return
     ok, png = cv2.imencode(".png", overlay)
     if not ok:
         raise ValueError("Could not create the preview.")

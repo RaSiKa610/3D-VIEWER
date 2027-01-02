@@ -23,6 +23,18 @@ function tone(kind, x, y) {
   const u = x / tileSize, v = y / tileSize
   const speck = hash(x, y)
   switch (kind) {
+    case "stripes": {
+      const offset = x % 32
+      const base = offset < 15 ? 246 : offset === 17 || offset === 29 ? 117 : offset > 19 && offset < 27 ? 160 : 221
+      return base + speck*7 - (y%2)*5 - (x%2)*5
+    }
+    case "slats": {
+      const p = x%16
+      if (p < 3) return 36 + p*9 + speck*9
+      if (p === 3) return 135
+      const grain = Math.sin(3.5*x + Math.sin(v*2*Math.PI)*1.4) * 13
+      return 182 + hash(Math.floor(x/16),1)*33 + grain + (p === 4 ? 32 : 0) + speck*9
+    }
     case "herringbone": {
       // Eight plank widths per repeat. Alternating runs meet at right angles.
       const a = Math.floor(x/16), b = Math.floor(y/16), run = (a-b+8)%8
@@ -89,13 +101,30 @@ function floral(x,y) {
   return [250,240,213]
 }
 
+// Overlapping scallops with fine brass rays, staggered by half a repeat.
+function fan(x,y) {
+  const row = Math.floor(y/32)
+  for (let i=row+1; i>=row; i--) {
+    const u = (x + 32*(i%2) + 0.5)%64 - 32
+    const v = (i+1)*32 - (y+0.5)
+    const r = Math.hypot(u,v)
+    if (r > 45) continue
+    const ray = Math.abs(Math.sin(12*Math.atan2(u,v))) * r
+    if (r > 43 || (r > 39 && r < 40) || r < 5 || (r < 38 && ray < 5)) return [222,183,114]
+    const shade = 16*Math.sin(r*0.07)
+    return [24,58+shade,65+shade]
+  }
+  return [24,58,65]
+}
+
 export function texturePixels(kind) {
   if (!cache.has(kind)) {
     const bytes = new Uint8Array(tileSize * tileSize * 4)
     for (let y = 0; y < tileSize; y++) {
       for (let x = 0; x < tileSize; x++) {
         const n = 4 * (y * tileSize + x)
-        if (kind === "floral") bytes.set(floral(x,y),n)
+        if (kind === "fan") bytes.set(fan(x,y),n)
+        else if (kind === "floral") bytes.set(floral(x,y),n)
         else bytes[n] = bytes[n + 1] = bytes[n + 2] = Math.min(255, tone(kind, x, y))
         bytes[n + 3] = 255
       }

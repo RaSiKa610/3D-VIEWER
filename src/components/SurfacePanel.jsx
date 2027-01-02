@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Check, RotateCcw, Upload } from "lucide-react"
-import { finishes, finishFor, finishStyle, floorTiles, preset, roomLimit } from "./planFinishes"
+import { finishes, finishFor, finishStyle, floorTiles, matchingTile, paint, preset, roomLimit, styledWall } from "./planFinishes"
+import { WallPreview } from "./SurfaceDrawing"
 import { tileSize } from "./planTextures"
 import { floorPixels, importTile, textureLimit } from "./floorTiles"
 import { dimension } from "./planMeasurements"
@@ -21,18 +22,18 @@ function Swatch({ kind, color, tile }) {
   </span>
 }
 
-function FloorImages({ surfaces, current, change, full, custom }) {
+function SurfaceImages({ materials, walls, current, change, full, isWall, plan }) {
   const input = useRef(null)
   const [pending,setPending] = useState(null)
   const [error,setError] = useState("")
   const [busy,setBusy] = useState(false)
-  const tiles = floorTiles(surfaces)
-  const reuse = tile => tiles.find(t => t.rgb === tile.rgb && t.aspect === tile.aspect)
-  const canReplace = custom && current.tile &&
-    [surfaces.floor,...surfaces.rooms.map(room => room.finish)].filter(f => f?.tile === current.tile).length === 1
-  const limit = tiles.length >= textureLimit && !canReplace
+  const { surfaces, target, rooms } = materials
+  const tiles = floorTiles(surfaces,walls)
+  // A replacement is still possible at capacity if it frees an image.
+  const reset = tiles.length >= textureLimit && paint(target,null,{ walls,surfaces,rooms,plan })
+  const limit = reset && floorTiles(reset.surfaces ?? surfaces,reset.walls ?? walls).length >= textureLimit
   function apply(tile) {
-    change({ kind:"custom",tile:reuse(tile) ?? tile,color:"#ffffff",size:100 })
+    change({ kind:"custom",tile,color:"#ffffff",size:100 })
     setPending(null)
     setError("")
   }
@@ -50,20 +51,20 @@ function FloorImages({ surfaces, current, change, full, custom }) {
     }
   }
   return <div className="floor-images">
-    <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Floor texture image"
+    <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={isWall ? "Wallpaper image" : "Floor texture image"}
       onChange={event => {
         const file = event.target.files[0]
         event.target.value = ""
         choose(file)
       }}/>
     <button disabled={busy || full || !!limit} onClick={() => input.current.click()}>
-      <Upload/>{busy ? "Preparing image…" : "Choose texture image"}
+      <Upload/>{busy ? "Preparing image…" : isWall ? "Choose wallpaper image" : "Choose texture image"}
     </button>
     {error && <p role="alert">{error}</p>}
     {pending && <div className="floor-import">
       <Swatch kind="custom" tile={pending} color="#292929"/>
       <div className="toggle-row">
-        <button disabled={full || (limit && !reuse(pending))} onClick={() => apply(pending)}>Use texture</button>
+        <button disabled={full || (limit && !matchingTile(tiles,pending))} onClick={() => apply(pending)}>Use texture</button>
         <button onClick={() => setPending(null)}>Cancel</button>
       </div>
     </div>}
@@ -78,18 +79,19 @@ function FloorImages({ surfaces, current, change, full, custom }) {
   </div>
 }
 
-export default function SurfacePanel({ walls, materials, scale, setTarget, change, editing, labels }) {
+export default function SurfacePanel({ walls, materials, scale, setTarget, change, editing, labels, plan }) {
   const gesture = useRef(null)
   const { surfaces, rooms, byRoom, target } = materials
   const current = finishFor(target, walls, surfaces, byRoom)
-  const [type, index] = target.split(":")
+  const [type, index, side] = target.split(":")
   const isWall = type === "wall" || type === "walls"
-  const custom = type === "wall" ? walls[index]?.finish : type === "room" ? byRoom.has(Number(index)) : surfaces[type]
+  const wall = type === "wall" ? walls[index] : null
+  const custom = wall ? (side ? wall[side] : styledWall(wall)) : type === "room" ? byRoom.has(Number(index)) : surfaces[type]
   const full = type === "room" && !custom && surfaces.rooms.length >= roomLimit
   const patch = edit => change({ ...current, ...edit }, false, gesture.current)
   return <div className="tool-group surface-panel">
     <h2>Surface</h2>
-    <select aria-label="Surface" value={target} onChange={e => setTarget(e.target.value)}>
+    <select aria-label="Surface" value={wall ? "wall:" + index : target} onChange={e => setTarget(e.target.value)}>
       <option value="floor">Floor default</option>
       <option value="walls">Wall default</option>
       {rooms.length > 0 && <optgroup label="Room floors">
@@ -98,14 +100,23 @@ export default function SurfacePanel({ walls, materials, scale, setTarget, chang
         </option>)}
       </optgroup>}
       <optgroup label="Individual walls">
-        {walls.map((wall, i) => <option key={i} value={"wall:" + i}>Wall {i + 1}{wall.finish ? " · Custom" : ""}</option>)}
+        {walls.map((wall, i) => <option key={i} value={"wall:" + i}>Wall {i + 1}{styledWall(wall) ? " · Custom" : ""}</option>)}
       </optgroup>
     </select>
-    <p>{editing ? "Select a wall or floor on the plan. Switch to 3D to see gloss." : "Click a wall or floor in 3D to select it."}</p>
+    {wall && <div className="toggle-row wall-sides" role="group" aria-label="Wall side">
+      {[["sideA","Side A"],["sideB","Side B"],["","Both"]].map(([key,name]) =>
+        <button key={key} aria-pressed={(side ?? "") === key}
+          onClick={() => setTarget("wall:" + index + (key ? ":" + key : ""))}>{name}</button>)}
+    </div>}
+    <p>{wall && !side && (wall.sideA || wall.sideB) ? "This wall has separate finishes. Editing Both replaces them." :
+      wall && side ? "Only the selected face changes. Reset restores its base finish." :
+      editing ? "Select a wall or floor on the plan." : "Click a wall face or floor in 3D to select it."}</p>
+    {isWall && <WallPreview finish={current} {...{ wall,plan,side }}/>}
     {full && <p role="alert">The plan has {roomLimit} custom floors. Reset a room to add another.</p>}
-    {!isWall && <FloorImages key={target} {...{ surfaces,current,change,full,custom }}/>}
+    <SurfaceImages key={target} {...{ materials,walls,current,change,full,isWall,plan }}/>
     <div className="surface-grid">
-      {Object.entries(finishes).filter(([,item]) => !isWall || !item.floorOnly).map(([kind, item]) => (
+      {Object.entries(finishes).filter(([,item]) => isWall ? !item.floorOnly : !item.wallOnly)
+        .sort((a,b) => Number(!!b[1].wallOnly) - Number(!!a[1].wallOnly)).map(([kind, item]) => (
         <button key={kind} aria-pressed={current.kind === kind} disabled={full}
           onClick={() => change(preset(kind))}>
           <Swatch kind={kind} color={current.kind === kind ? current.color : item.color}/>
@@ -114,7 +125,7 @@ export default function SurfacePanel({ walls, materials, scale, setTarget, chang
       ))}
     </div>
     <div className="item-colors" role="group" aria-label="Surface tint">
-      {(isWall ? palette : ["#ffffff",...palette]).map(color => <button key={color} style={{ "--chip": color }} aria-label={"Use tint " + color}
+      {["#ffffff",...palette].map(color => <button key={color} style={{ "--chip": color }} aria-label={"Use tint " + color}
         disabled={full} aria-pressed={current.color === color} onClick={() => patch({ color })}/>)}
       <input type="color" value={current.color} disabled={full} aria-label="Custom surface color"
         onClick={() => { gesture.current = Symbol() }} onBlur={() => { gesture.current = null }}
@@ -124,7 +135,7 @@ export default function SurfacePanel({ walls, materials, scale, setTarget, chang
       onPointerUp={() => { gesture.current = null }} onPointerCancel={() => { gesture.current = null }}>
       {current.kind !== "solid" && <DisplaySlider label="Pattern size" value={current.size} min={25} max={250}
         onChange={size => patch({ size })}/>}
-      {!isWall && current.kind !== "solid" && <>
+      {current.kind !== "solid" && <>
         <DisplaySlider label="Direction" value={current.rotation ?? 0} min={0} max={359} unit="°"
           onChange={rotation => patch({ rotation })}/>
         <div className="toggle-row pattern-angles">

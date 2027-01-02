@@ -178,7 +178,10 @@
   border: 1px solid transparent; background: var(--chip) content-box; border-radius: 50%; }
 .floor-details .item-colors button[aria-pressed=true] { border-color: var(--chip); }
 .surface-panel, .surface-panel select { min-width: 0; width: 100%; }
+.wall-preview { display: block; width: 100%; height: auto; max-height: 100px; border-radius: 6px; background: #191a1b; }
+.floor-editor .wall-sides button { padding: 6px 4px; font-size: 12px; }
 .floor-images, .floor-import { display: grid; gap: 7px; }
+.floor-images .surface-grid .surface-chip canvas { object-fit: fill; }
 .floor-editor .floor-images > button { justify-content: center; gap: 7px; font-size: 12px; }
 .floor-import .surface-chip { display: grid; place-items: center; height: 95px; }
 .floor-editor .floor-import button { padding: 6px; font-size: 12px; }

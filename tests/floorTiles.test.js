@@ -70,7 +70,7 @@ test("saved plans contain one copy per floor and restore shared images and room 
   assert.equal(editBuilding(all,{type:"undo"}).surfaces,surfaces)
 })
 
-test("saved textures reject invalid data, wall assignments and out-of-range controls", () => {
+test("saved textures reject invalid data, misplaced presets and out-of-range controls", () => {
   const data = packSurfaces(surfaces)
   for (const invalid of [{ rgb:"https://invalid.test" },{ rgb:"!".repeat(tile.rgb.length) },{aspect:0},{aspect:9}]) {
     assert.throws(() => readSurfaces({ ...data, tiles:[{ ...tile,...invalid }] }))
@@ -79,7 +79,8 @@ test("saved textures reject invalid data, wall assignments and out-of-range cont
     assert.throws(() => readSurfaces({ ...data, floor:{ ...data.floor,...invalid } }))
   }
   assert.throws(() => readSurfaces({ ...data, tiles:Array(textureLimit+1).fill(tile) }))
-  for (const walls of [data.floor,preset("floral")]) assert.throws(() => readSurfaces({ ...data, walls }))
+  for (const walls of [{...data.floor,tile:9},preset("floral")]) assert.throws(() => readSurfaces({ ...data, walls }))
+  assert.throws(() => readSurfaces({ ...data, floor:preset("fan") }))
 })
 
 test("at the image limit the editor permits reuse and full-floor replacement", () => {

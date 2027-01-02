@@ -11,7 +11,7 @@ import { createOpeningMeshes } from "./openingMeshes"
 import { angleOf, itemDimensions, furnitureBoxes } from "./furniture"
 import { createFurnitureMeshes } from "./furnitureMeshes"
 import { plainPlan } from "./planFinishes"
-import { createPlanSurfaces } from "./planSurfaceMeshes"
+import { createPlanSurfaces, pickedWallSide } from "./planSurfaceMeshes"
 import { createStairMesh, disposeStairs } from "./stairMeshes"
 import { levelRise } from "./stairs"
 import { createCeiling, disposeCover, floorCover } from "./coverMeshes"
@@ -285,7 +285,7 @@ function FloorPlanScene({ walls, imageWidth, imageHeight, selected, onSelect, fu
       const [hit] = ray.intersectObjects(pickSurface ? [...meshes, floor] : [...meshes, ...pickups], false)
       const wall = hit?.object.userData.walls?.[hit.instanceId]
       if (pickSurface) {
-        if (hit) pickSurface(wall, hit.point.x / plan.width, hit.point.z / plan.depth)
+        if (hit) pickSurface(wall, hit.point.x / plan.width, hit.point.z / plan.depth, pickedWallSide(hit))
       } else if (hit && wall === undefined) pickItem?.(hit.object.userData.indices[hit.instanceId])
       else select?.(wall ?? null, hit?.object.userData.slots?.[hit.instanceId])
     }

@@ -296,6 +296,8 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
           const dx = (x2 - x1) * w, dy = (y2 - y1) * h
           const length = Math.hypot(dx, dy), weight = thickness * size
           const list = wallOpenings(walls[i])
+          const side = materials?.target === "wall:" + i + ":sideA" ? 1 : materials?.target === "wall:" + i + ":sideB" ? -1 : 0
+          const marker = side * (weight/2 + 2*pixel)
           return (
             <g key={i} data-wall={i} className={selected === i ? "selected" : ""}
               style={materials && { color: (finish ?? materials.surfaces.walls ?? originalWall).color }}
@@ -303,6 +305,12 @@ export default function PlanBoard({ plan, walls, selected, select, activeSlot, d
               <title>{"Wall " + (i + 1)}</title>
               {materials?.target === "wall:" + i && <line x2={length} stroke="#ff8f49" strokeWidth={weight + 6 * pixel}/>}
               <line x2={length} pathLength="1" strokeDasharray={wallDashes(list)} strokeWidth={weight} stroke="currentColor"/>
+              {materials && ["sideA","sideB"].map((key,j) => {
+                const y = (j ? -1 : 1)*weight/4
+                return walls[i][key] && <line key={key} x2={length} y1={y} y2={y} pathLength="1"
+                  strokeDasharray={wallDashes(list)} strokeWidth={weight/2} stroke={walls[i][key].color}/>
+              })}
+              {!!side && <line x2={length} y1={marker} y2={marker} stroke="#ff8f49" strokeWidth={3*pixel}/>}
               <line x2={length} stroke="transparent" strokeWidth={Math.max(weight, 2.2 * handle)}/>
               {list.map((opening, slot) => {
                 const gap = opening.width * length

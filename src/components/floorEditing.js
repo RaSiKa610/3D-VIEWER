@@ -1,7 +1,7 @@
 import { readFurniture } from "./furniture.js"
 import { validCalibration } from "./planMeasurements.js"
 import { outlineRoom, outlineLimit } from "./planRooms.js"
-import { plainPlan, readFinish, readSurfaces, packSurfaces } from "./planFinishes.js"
+import { plainPlan, readFinish, readSurfaces, readTiles, packLevel, styledWall, wallKeys } from "./planFinishes.js"
 import { openingLimit, readOpenings, withOpenings } from "./wallOpenings.js"
 import { defaultLighting, readLighting } from "./floorLighting.js"
 import { floorData, floorLimit, startBuilding } from "./building.js"
@@ -91,7 +91,6 @@ export { editBuilding as editHistory } from "./building.js"
 
 // Rebuild fitted dimensions from the wall instead of trusting cached geometry.
 function planJSON(key,value) {
-  if (key === "surfaces") return packSurfaces(value)
   return key === "fit" ? undefined : value
 }
 
@@ -101,7 +100,7 @@ export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.ca
   const { imageWidth, imageHeight } = plan
   const multiple = walls.some(w => w.openings !== undefined)
   const lit = lighting !== defaultLighting
-  const styled = lit || multiple || surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(w => w.finish)
+  const styled = lit || multiple || surfaces.floor || surfaces.walls || surfaces.rooms.length || walls.some(styledWall)
   const precise = styled || calibration || outlines.length > 0 || furniture.some(item => !Number.isInteger(item.scale))
   const data = { type: "bluaxoon-floor", version: precise ? 3 : furniture.length ? 2 : 1, imageWidth, imageHeight, walls }
   if (precise) data.calibration = calibration
@@ -113,7 +112,7 @@ export function saveFloorPlan(plan, walls, furniture = [], calibration = plan.ca
   if (roomNames.length) data.roomNames = roomNames
   if (outlines.length) data.outlines = outlines
   if (precise || furniture.length) data.furniture = furniture
-  return new Blob([JSON.stringify(data,planJSON)], { type: "application/json" })
+  return new Blob([JSON.stringify(packLevel(data),planJSON)], { type: "application/json" })
 }
 
 export function saveBuilding(plan, state) {
@@ -123,7 +122,7 @@ export function saveBuilding(plan, state) {
   if (levels.length === 1 && !roof) return saveFloorPlan(plan, walls, furniture, calibration, outlines, surfaces, lighting, state.roomNames)
   const { imageWidth, imageHeight } = plan
   const data = { type: "bluaxoon-floor", version: yard ? 9 : roof ? 8 : 7, imageWidth, imageHeight, calibration, active, roof, yard,
-    levels: levels.map(floorData) }
+    levels: levels.map(level => packLevel(floorData(level))) }
   return new Blob([JSON.stringify(data,planJSON)], { type: "application/json" })
 }
 
@@ -169,7 +168,8 @@ function readLevel(data) {
   const plan = { imageWidth, imageHeight }
   if (type !== "bluaxoon-floor" || ![1, 2, 3, 4, 5, 6].includes(version) || !Array.isArray(walls) || walls.length > wallLimit ||
       ![imageWidth, imageHeight].every(n => Number.isInteger(n) && valid(n, 1, 100000))) throw new Error()
-  if (version >= 4) plan.surfaces = readSurfaces(surfaces)
+  const tiles = version >= 4 ? readTiles(surfaces) : []
+  if (version >= 4) plan.surfaces = readSurfaces(surfaces, tiles)
   if (data.roomNames !== undefined) plan.roomNames = readRoomNames(data.roomNames)
   if (version >= 3 && calibration !== null) {
     if (!validCalibration(calibration)) throw new Error()
@@ -183,9 +183,12 @@ function readLevel(data) {
     })
   }
   let count = 0
-  plan.walls = walls.map(({ x1, x2, y1, y2, thickness, height = defaultHeight, opening, openings, finish }) => {
+  plan.walls = walls.map(source => {
+    const { x1, x2, y1, y2, thickness, height = defaultHeight, opening, openings } = source
     const wall = { x1, x2, y1, y2, thickness, height }
-    if (version >= 4 && finish !== undefined) wall.finish = readFinish(finish)
+    if (version >= 4) for (const key of wallKeys) {
+      if (source[key] !== undefined) wall[key] = readFinish(source[key], tiles, true)
+    }
     if (![x1,x2,y1,y2].every(n => valid(n, 0, 1)) || !wallLength(wall, plan) ||
         !valid(thickness, 0.000001, 1) || !valid(height, 0.005, 0.5)) throw new Error()
     const list = readOpenings({ opening, openings }, version)

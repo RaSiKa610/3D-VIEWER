@@ -8,7 +8,7 @@ const decoded = new WeakMap()
 // accepted when reopening a plan. Alpha is flattened onto white on import.
 export function readTile({ rgb, aspect }) {
   if (typeof rgb !== "string" || rgb.length !== pixelCount*4 || !/^[A-Za-z0-9+/]+$/.test(rgb) ||
-      !Number.isFinite(aspect) || aspect < 0.125 || aspect > 8) throw new Error("Invalid floor image.")
+      !Number.isFinite(aspect) || aspect < 0.125 || aspect > 8) throw new Error("Invalid texture image.")
   return { rgb, aspect }
 }
 

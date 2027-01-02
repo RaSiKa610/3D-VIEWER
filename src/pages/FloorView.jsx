@@ -275,6 +275,15 @@ const textureHouse = {
       { x:0.73, y:0.71, finish:{ ...preset("floral"),size:115 } },
     ] },
 }
+const wallpaperHouse = {
+  ...textureHouse,
+  walls: textureHouse.walls.map((wall,i) => {
+    if (i === 1) return { ...wall, sideA:{ ...preset("fan"), size:145 } }
+    if (i === 7) return { ...wall, sideA:preset("slats"), sideB:preset("stripes") }
+    if (i === 0 || i === 6) return { ...wall, sideA:preset("stripes") }
+    return wall
+  }),
+}
 const decorViews = {
   living:{ x:157,z:183,heading:0.025,pitch:-0.2 },
   bedroom:{ x:353,z:174,heading:0.1,pitch:-0.15 },
@@ -350,7 +359,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   }
   const measuring = panel === "measure"
   const painting = !walking && panel === "materials"
-  const [surface, setSurface] = useState("floor")
+  const [surface, setSurface] = useState(plan === wallpaperHouse ? "wall:1:sideA" : "floor")
   const { surfaces } = history
   const [lengths, setLengths] = useState(true)
   const [areas, setAreas] = useState(true)
@@ -376,8 +385,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
   const byRoom = useMemo(() => locateFinishes(rooms, surfaces, plan), [rooms, surfaces, plan])
   const [kind, id] = surface.split(":")
   const target = kind === "wall" && !history.walls[id] ? "walls" : kind === "room" && !rooms[id] ? "floor" : surface
-  const pickSurface = useCallback((index, x, y) => {
-    if (index !== undefined) return setSurface("wall:" + index)
+  const pickSurface = useCallback((index, x, y, side) => {
+    if (index !== undefined) return setSurface("wall:" + index + (side ? ":" + side : ""))
     const room = roomAt(rooms, x * plan.imageWidth, y * plan.imageHeight)
     setSurface(room === -1 ? "floor" : "room:" + room)
   }, [rooms, plan])
@@ -622,7 +631,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(plan === textureHouse && !active ? { x:225,z:265,heading:-0.35,pitch:-0.55 } :
+    setArrival(plan === wallpaperHouse && !active ? decorViews.bedroom :
+      plan === textureHouse && !active ? { x:225,z:265,heading:-0.35,pitch:-0.55 } :
       decorated && panel === "decor" && !active ? decorViews[collection] :
       evening && lightingPanel && !active ? eveningViews[collection] :
       interiorDemo && interior && !active ? roomViews[panel] :
@@ -727,7 +737,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
           : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
           items={items} linkLamp={linkLamp} mounted={renderedLights.lights}
           choose={chooseLight} change={changeLight} placing={lightPlacement} place={setLightPlacement}/>
-          : painting ? <SurfacePanel key={active} {...{ walls, materials, scale, editing, labels }} setTarget={setSurface} change={changeFinish}/>
+          : painting ? <SurfacePanel key={active} {...{ walls, materials, scale, editing, labels, plan }} setTarget={setSurface} change={changeFinish}/>
           : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo, labels }}
           traced={traced} removeArea={i => dispatch({ outlines: history.outlines.filter((_, j) => i !== j) })}
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
@@ -761,7 +771,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
             disabled={levels === initial.levels && scale === initial.calibration && history.roof === initial.roof && history.yard === initial.yard}><RotateCcw/>
             {levels.length > 1 ? "Reset building" : "Reset layout"}</button>
           <button onClick={download} disabled={!!trace}><Download/>Save plan</button>
-          <p>Save before leaving. The plan includes all floors, furniture, finishes, lighting and small copies of imported floor textures. Blueprint images stay out of the file.</p>
+          <p>Save before leaving. The plan includes all floors, furniture, finishes, lighting and small copies of imported textures. Blueprint images stay out of the file.</p>
         </div>
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
@@ -870,7 +880,7 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = sample === "textures" ? textureHouse :
+  const demo = sample === "wallpapers" ? wallpaperHouse : sample === "textures" ? textureHouse :
     ["decor","decor-living","decor-bedroom"].includes(sample) ? decorHouse :
     ["evening","evening-walk","evening-bedroom"].includes(sample) ? eveningHouse :
     ["interiors","bedroom","living"].includes(sample) ? interiorsHouse :

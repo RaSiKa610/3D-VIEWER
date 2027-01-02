@@ -1,7 +1,7 @@
 import { readFurniture } from "./furniture.js"
 import { validCalibration } from "./planMeasurements.js"
 import { outlineRoom, outlineLimit } from "./planRooms.js"
-import { plainPlan, readFinish, readSurfaces } from "./planFinishes.js"
+import { plainPlan, readFinish, readSurfaces, packSurfaces } from "./planFinishes.js"
 import { openingLimit, readOpenings, withOpenings } from "./wallOpenings.js"
 import { defaultLighting, readLighting } from "./floorLighting.js"
 import { floorData, floorLimit, startBuilding } from "./building.js"
@@ -91,6 +91,7 @@ export { editBuilding as editHistory } from "./building.js"
 
 // Rebuild fitted dimensions from the wall instead of trusting cached geometry.
 function planJSON(key,value) {
+  if (key === "surfaces") return packSurfaces(value)
   return key === "fit" ? undefined : value
 }
 

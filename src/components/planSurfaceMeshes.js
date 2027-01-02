@@ -1,8 +1,9 @@
 import * as THREE from "three"
-import { finishes, originalFloor, originalWall } from "./planFinishes.js"
-import { texturePixels, tileSize } from "./planTextures.js"
+import { finishes, finishStyle, originalFloor, originalWall } from "./planFinishes.js"
+import { tileSize } from "./planTextures.js"
+import { floorPixels } from "./floorTiles.js"
 
-const rate = finish => 100 / (finish.size * finishes[finish.kind].repeat)
+const rate = finish => 100 / (finish.size * finishStyle(finish).repeat)
 
 // Map the sides in wall coordinates and the top in plan coordinates. Using
 // the full instance transform keeps a continuous pattern across lintels.
@@ -54,19 +55,22 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
   outline.frustumCulled = false
   scene.add(outline)
 
-  function texture(kind) {
+  const inUse = new Set()
+  function texture(kind,tile) {
     if (kind === "solid") return null
-    if (!maps.has(kind)) {
-      const map = new THREE.DataTexture(texturePixels(kind), tileSize, tileSize)
+    const key = tile ?? kind
+    if (tile) inUse.add(key)
+    if (!maps.has(key)) {
+      const map = new THREE.DataTexture(floorPixels(kind,tile), tileSize, tileSize)
       map.colorSpace = THREE.SRGBColorSpace
       map.wrapS = map.wrapT = THREE.RepeatWrapping
       map.magFilter = THREE.LinearFilter
       map.minFilter = THREE.LinearMipmapLinearFilter
       map.generateMipmaps = true
       map.needsUpdate = true
-      maps.set(kind, map)
+      maps.set(key, map)
     }
-    return maps.get(kind)
+    return maps.get(key)
   }
 
   function batch(kind, count) {
@@ -94,21 +98,25 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
   function cover(mesh, finish) {
     const { material, geometry } = mesh
     if (opening.z > 0) cutFloor(material)
-    const map = texture(finish.kind)
+    const map = texture(finish.kind,finish.tile)
     if (!!material.map !== !!map) material.needsUpdate = true
     material.map = map
     material.color.set(finish.color)
-    material.roughness = finishes[finish.kind].roughness
+    material.roughness = finish.gloss === undefined ? finishStyle(finish).roughness : 1-finish.gloss/100
     const frequency = rate(finish)
-    if (map && mesh.userData.rate !== frequency) {
+    const rotation = finish.rotation ?? 0, aspect = finish.tile?.aspect ?? 1
+    if (map && (mesh.userData.rate !== frequency || mesh.userData.rotation !== rotation || mesh.userData.aspect !== aspect)) {
+      // The same plan-space origin keeps grain continuous across room seams.
+      const angle = rotation*Math.PI/180, c = Math.cos(angle), s = Math.sin(angle)
+      const u = frequency/Math.min(1,aspect), v = frequency*Math.max(1,aspect)
       const { position, uv } = geometry.attributes
       for (let i = 0; i < position.count; i++) {
         const x = mesh === floor ? position.getX(i) + plan.width / 2 : position.getX(i)
         const z = mesh === floor ? plan.depth / 2 - position.getY(i) : position.getZ(i)
-        uv.setXY(i, x * frequency, z * frequency)
+        uv.setXY(i, (x*c+z*s)*u, (z*c-x*s)*v)
       }
       uv.needsUpdate = true
-      mesh.userData.rate = frequency
+      Object.assign(mesh.userData,{ rate:frequency,rotation,aspect })
     }
   }
 
@@ -146,6 +154,7 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
 
   return {
     update(boxes, walls, active, { surfaces, rooms, byRoom, target, enclosed }, inspecting, activeSlot, down) {
+      inUse.clear()
       if (down && !inspecting) {
         opening.set(down.x, down.z, down.halfX, down.halfZ)
         cutFloor(floor.material)
@@ -180,7 +189,7 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
       }
 
       floor.visible = inspecting || !enclosed
-      if (floor.visible) cover(floor, inspecting ? originalFloor : surfaces.floor ?? originalFloor)
+      cover(floor, inspecting ? originalFloor : surfaces.floor ?? originalFloor)
       const floors = enclosed ? rooms.map((_, i) => [i, byRoom.get(i) ?? surfaces.floor]) : byRoom
       for (const [room, mesh] of patches) {
         const index = rooms.indexOf(room)
@@ -204,6 +213,12 @@ export function createPlanSurfaces(scene, floor, plan, unit) {
         cover(patches.get(room), finish)
       }
       highlight(inspecting ? null : target, rooms, walls)
+      for (const [key,map] of maps) {
+        if (typeof key !== "string" && !inUse.has(key)) {
+          map.dispose()
+          maps.delete(key)
+        }
+      }
       return visible
     },
     dispose() {

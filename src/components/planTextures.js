@@ -1,5 +1,5 @@
 // Periodic value noise keeps seams out of repeated tiles. Both the material
-// cards and the 3D view use the same deterministic grayscale pixels.
+// cards and the 2D and 3D views use the same deterministic pixels.
 export const tileSize = 128
 const cache = new Map()
 const mix = (a, b, t) => a + (b - a) * t
@@ -23,6 +23,23 @@ function tone(kind, x, y) {
   const u = x / tileSize, v = y / tileSize
   const speck = hash(x, y)
   switch (kind) {
+    case "herringbone": {
+      // Eight plank widths per repeat. Alternating runs meet at right angles.
+      const a = Math.floor(x/16), b = Math.floor(y/16), run = (a-b+8)%8
+      const across = run < 4
+      const along = across ? run*16+x%16 : (7-run)*16+y%16
+      const cross = across ? y%16 : x%16
+      if (!cross || !along) return 95
+      const seed = across ? hash(1,b) : hash(a,3)
+      const grain = cross+0.5*Math.sin(0.12*along+seed*13)+0.2*Math.sin(0.29*along)
+      return 183+seed*55+Math.sin(grain*2.6)*10+Math.sin(grain*5.1)*6+speck*9
+    }
+    case "checker": {
+      if (!(x%32) || !(y%32)) return 155
+      const pale = (Math.floor(x/32)+Math.floor(y/32))%2
+      const marble = tone("marble",x,y)
+      return pale ? marble : 48+(255-marble)*0.47
+    }
     case "brick":
     case "wood": {
       const wood = kind === "wood"
@@ -59,13 +76,27 @@ function tone(kind, x, y) {
   }
 }
 
+// A quarter turn of the same petal in each corner makes a continuous
+// two-color cement tile. Keep the colored pixels tintable in the editor.
+function floral(x,y) {
+  const a = ((x%64)+0.5)/32-1, b = ((y%64)+0.5)/32-1
+  const r = Math.hypot(a,b), angle = Math.atan2(a,b)
+  const edge = Math.min(1-Math.abs(a),1-Math.abs(b))
+  if (edge < 0.03) return [159,155,143]
+  if (r < 0.13 || Math.hypot(1-Math.abs(a),1-Math.abs(b)) < 0.23) return [196,118,70]
+  if (r < 0.19 || r < 0.53+0.28*Math.cos(angle*4) || r > 1.07) return [37,77,94]
+  if (r < 0.65+0.28*Math.cos(angle*4) || edge < 0.1) return [103,155,150]
+  return [250,240,213]
+}
+
 export function texturePixels(kind) {
   if (!cache.has(kind)) {
     const bytes = new Uint8Array(tileSize * tileSize * 4)
     for (let y = 0; y < tileSize; y++) {
       for (let x = 0; x < tileSize; x++) {
         const n = 4 * (y * tileSize + x)
-        bytes[n] = bytes[n + 1] = bytes[n + 2] = Math.min(255, tone(kind, x, y))
+        if (kind === "floral") bytes.set(floral(x,y),n)
+        else bytes[n] = bytes[n + 1] = bytes[n + 2] = Math.min(255, tone(kind, x, y))
         bytes[n + 3] = 255
       }
     }

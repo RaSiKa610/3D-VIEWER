@@ -97,7 +97,7 @@ test("all preset previews share small, opaque, repeatable texture tiles", () => 
     assert.ok(pixels.every((n, i) => i % 4 !== 3 || n === 255))
     patterns.add(pixels)
   }
-  assert.equal(patterns.size, 9)
+  assert.equal(patterns.size, 12)
 })
 
 test("3D surfaces batch openings, share maps, face upward, hide on inspection and release resources", () => {

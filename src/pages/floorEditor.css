@@ -178,6 +178,14 @@
   border: 1px solid transparent; background: var(--chip) content-box; border-radius: 50%; }
 .floor-details .item-colors button[aria-pressed=true] { border-color: var(--chip); }
 .surface-panel, .surface-panel select { min-width: 0; width: 100%; }
+.floor-images, .floor-import { display: grid; gap: 7px; }
+.floor-editor .floor-images > button { justify-content: center; gap: 7px; font-size: 12px; }
+.floor-import .surface-chip { display: grid; place-items: center; height: 95px; }
+.floor-editor .floor-import button { padding: 6px; font-size: 12px; }
+.floor-import .surface-chip canvas { width: min(100%, 95px * var(--aspect)); height: auto; aspect-ratio: var(--aspect); object-fit: fill; mix-blend-mode: normal; }
+.floor-editor .pattern-angles { margin: 6px 0 12px; }
+.floor-editor .pattern-angles button { font-size: 11px; padding: 5px; }
+.floor-editor .surface-panel .item-colors button[aria-pressed] { width: 23px; min-height: 23px; }
 .surface-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .floor-editor .surface-grid button { padding: 4px 4px 6px; flex-direction: column; gap: 4px; font-size: 11px; }
 .surface-chip { display: block; width: 100%; height: 37px; overflow: hidden; border-radius: 5px; isolation: isolate; }

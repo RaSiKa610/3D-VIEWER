@@ -267,6 +267,14 @@ const decorHouse = {
       .map(([kind,x,y]) => ({ ...newItem(kind), x:x/1000, y:y/700, scale:160 })),
   ],
 }
+const textureHouse = {
+  ...decorHouse,
+  surfaces: { walls:preset("plaster"),floor:{ ...preset("herringbone"),rotation:45,size:135 },
+    rooms:[
+      { x:0.73, y:0.28, finish:{ ...preset("marble"),rotation:90,gloss:75 } },
+      { x:0.73, y:0.71, finish:{ ...preset("floral"),size:115 } },
+    ] },
+}
 const decorViews = {
   living:{ x:157,z:183,heading:0.025,pitch:-0.2 },
   bedroom:{ x:353,z:174,heading:0.1,pitch:-0.15 },
@@ -614,7 +622,8 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
     cancelYard()
     select(null)
     setOverview(false)
-    setArrival(decorated && panel === "decor" && !active ? decorViews[collection] :
+    setArrival(plan === textureHouse && !active ? { x:225,z:265,heading:-0.35,pitch:-0.55 } :
+      decorated && panel === "decor" && !active ? decorViews[collection] :
       evening && lightingPanel && !active ? eveningViews[collection] :
       interiorDemo && interior && !active ? roomViews[panel] :
       (bathDemo || interiorDemo) && bathroom && !active ? bathView : null)
@@ -718,7 +727,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
           : lightingPanel ? <FloorLightingPanel lighting={lighting} plan={plan} rooms={rooms} active={activeLight}
           items={items} linkLamp={linkLamp} mounted={renderedLights.lights}
           choose={chooseLight} change={changeLight} placing={lightPlacement} place={setLightPlacement}/>
-          : painting ? <SurfacePanel {...{ walls, materials, scale, editing, labels }} setTarget={setSurface} change={changeFinish}/>
+          : painting ? <SurfacePanel key={active} {...{ walls, materials, scale, editing, labels }} setTarget={setSurface} change={changeFinish}/>
           : measuring ? <MeasurePanel {...{ walls, plan, selected, select, scale, result, demo, labels }}
           traced={traced} removeArea={i => dispatch({ outlines: history.outlines.filter((_, j) => i !== j) })}
           apply={calibration => { setTrace(null); dispatch({ calibration }) }}/>
@@ -752,7 +761,7 @@ function Editor({ plan, demo, walkDemo, tourDemo, collection }) {
             disabled={levels === initial.levels && scale === initial.calibration && history.roof === initial.roof && history.yard === initial.yard}><RotateCcw/>
             {levels.length > 1 ? "Reset building" : "Reset layout"}</button>
           <button onClick={download} disabled={!!trace}><Download/>Save plan</button>
-          <p>Save before leaving. The JSON includes all floors, room names, stairs, roof, ceilings, landscaping, scale, traced areas, walls, openings, furniture, materials and lighting without the blueprint images.</p>
+          <p>Save before leaving. The plan includes all floors, furniture, finishes, lighting and small copies of imported floor textures. Blueprint images stay out of the file.</p>
         </div>
         <Link className="secondary-btn" to="/floor-upload"><FilePlus2/>New floor plan</Link>
       </aside>
@@ -861,7 +870,8 @@ export default function FloorView() {
   const { plan } = useOutletContext()
   const [params] = useSearchParams()
   const sample = params.get("sample")
-  const demo = ["decor","decor-living","decor-bedroom"].includes(sample) ? decorHouse :
+  const demo = sample === "textures" ? textureHouse :
+    ["decor","decor-living","decor-bedroom"].includes(sample) ? decorHouse :
     ["evening","evening-walk","evening-bedroom"].includes(sample) ? eveningHouse :
     ["interiors","bedroom","living"].includes(sample) ? interiorsHouse :
     sample === "bathroom" || sample === "bathroom-walk" ? bathroomPlan : sample === "bathroom-empty" ? bathroomHouse :
